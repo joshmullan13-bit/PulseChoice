@@ -8,6 +8,6 @@ window.TENFOLD_CONFIG = {
   paymentLink: '',          // your Stripe Payment Link, e.g. 'https://buy.stripe.com/...'
   price: '$2.99/month',
 
-  // Added to shared results once the site is live, e.g. 'https://tenfold.io'
-  shareUrl: '',
+  // Added to shared results once the site is live, e.g. 'https://tenfoldonline.com'
+  shareUrl: 'https://tenfoldonline.com',
 };

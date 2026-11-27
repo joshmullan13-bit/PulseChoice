@@ -4,9 +4,9 @@ About an hour of clicking, no coding. You need accounts at a domain registrar, S
 The only file you edit is `public/config.js`.
 
 ## 1. Get the domain
-Search for `tenfold.io` at a registrar such as Namecheap, Porkbun or Cloudflare Registrar. A `.io` domain costs
+Domain: `tenfoldonline.com` (bought at Fasthosts).
 roughly $35–60 a year. If it's taken, pick another name (for example `playtenfold.com` or `tenfold.quiz`) and swap it in
-wherever `tenfold.io` appears: `public/index.html`, `public/robots.txt`, `public/sitemap.xml` and `public/_redirects`.
+wherever `tenfoldonline.com` appears: `public/index.html`, `public/robots.txt`, `public/sitemap.xml` and `public/_redirects`.
 
 ## 2. Set up the leaderboard database (Supabase)
 1. Create a project at [supabase.com](https://supabase.com) (the free plan is fine to start).
@@ -25,12 +25,12 @@ wherever `tenfold.io` appears: `public/index.html`, `public/robots.txt`, `public
 Easiest: go to [app.netlify.com/drop](https://app.netlify.com/drop) and drag the **`public`** folder onto the page.
 Or connect the GitHub repository with **base directory** `daily-trivia` so every push deploys automatically.
 
-Then **Domain management → Add a domain** → `tenfold.io`, and follow Netlify's instructions to point the domain
-at it from your registrar. HTTPS is set up for you. `www.tenfold.io` redirects to `tenfold.io`.
+Then **Domain management → Add a domain** → `tenfoldonline.com`, and follow Netlify's instructions to point the domain
+at it from your registrar. HTTPS is set up for you. `www.tenfoldonline.com` redirects to `tenfoldonline.com`.
 
 ## 4. Turn on sharing and payments
 In `public/config.js`:
-- `shareUrl: 'https://tenfold.io'`, so shared results link back to the game.
+- `shareUrl: 'https://tenfoldonline.com'`, so shared results link back to the game.
 - `paymentLink`: your Stripe Payment Link for the $2.99/month subscription. In the Payment Link's
   confirmation message, show subscribers the unlock code (see the README).
 

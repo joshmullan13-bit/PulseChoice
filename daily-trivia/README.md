@@ -1,7 +1,7 @@
 # TenFold.io: the daily trivia challenge
 
 Ten general-knowledge questions a day, the same ten for everyone, one attempt, with online rankings.
-To put it live at tenfold.io, follow **[GO-LIVE.md](GO-LIVE.md)**.
+To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
 
 - **Speed bonus**: up to +50% points for answering fast (20 s per question; the clock keeps running if you leave).
 - **Combos**: consecutive right answers multiply points ×1.2 → ×1.5 → ×2 → ×2.5.
