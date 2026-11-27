@@ -24,7 +24,7 @@ const OG = `<!doctype html><html><head><style>
   li b { flex: 1; } li em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
   li.me { background: #3a2f12; border: 2px solid #ffb020; }
 </style></head><body>
-  <div><div class="brand">TenFold<span>.io</span></div>
+  <div><div class="brand">TenFold<span>.</span></div>
     <h1>Ten questions.<br><em>One shot.</em></h1>
     <p>The daily trivia challenge. Climb today's leaderboard.</p></div>
   <div class="card"><div class="eyebrow">Today's leaderboard</div>

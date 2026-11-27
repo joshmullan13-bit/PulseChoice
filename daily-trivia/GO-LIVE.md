@@ -1,4 +1,4 @@
-# Putting TenFold.io live
+# Putting TenFold live
 
 About an hour of clicking, no coding. You need accounts at a domain registrar, Supabase (free) and Netlify (free).
 The only file you edit is `public/config.js`.

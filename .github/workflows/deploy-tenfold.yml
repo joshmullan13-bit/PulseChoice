@@ -1,8 +1,8 @@
-# Publishes the TenFold.io website (daily-trivia/public) to GitHub Pages.
+# Publishes the TenFold website (daily-trivia/public) to GitHub Pages.
 # Runs whenever the site changes on main, or by hand from the Actions tab.
 # One-time setup on GitHub if the first run can't switch Pages on by itself:
 # Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
-name: Deploy TenFold.io
+name: Deploy TenFold
 
 on:
   push:
