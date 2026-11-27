@@ -10,6 +10,16 @@
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
 
+  // ---------- Tenfold Unlimited (paid) ----------
+  // Paste your Stripe Payment Link for the $2.99/month subscription here.
+  const PAYMENT_LINK = '';
+  const PRICE = '$2.99/month';
+  // SHA-256 hashes of unlock codes. Only the hashes live in the app, not the codes.
+  const CODE_HASHES = {
+    '4d6442488030c1af8092eb9aaf6b45792e78c22a40958b37919efb67463939c9': 'owner',
+    '6fa052d0a82076f392f73d92145631ec0126bfa1ac602f5f8f36d78cdd6718bf': 'subscriber',
+  };
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -51,20 +61,44 @@
       return { cat, text, tier, options, correct: options.indexOf(correct) };
     });
   }
-  const QS = buildDay(today);
+  const DAILY_QS = buildDay(today);
+  let QS = DAILY_QS;
+
+  // Unlimited rounds: a random 4 easy / 3 medium / 3 hard, avoiding recently seen questions.
+  function buildPractice(seen) {
+    const seenSet = new Set(seen);
+    const take = (pool, n) => {
+      let fresh = pool.filter((q) => !seenSet.has(q[1]));
+      if (fresh.length < n) fresh = pool.slice();
+      return shuffled(fresh, (Math.random() * 1e9) | 0).slice(0, n);
+    };
+    const raw = [
+      ...take(QUESTIONS.easy, 4).map((q) => [q, 'easy']),
+      ...take(QUESTIONS.medium, 3).map((q) => [q, 'medium']),
+      ...take(QUESTIONS.hard, 3).map((q) => [q, 'hard']),
+    ];
+    return raw.map(([q, tier]) => {
+      const [cat, text, correct, ...wrong] = q;
+      const options = shuffled([correct, ...wrong], (Math.random() * 1e9) | 0);
+      return { cat, text, tier, options, correct: options.indexOf(correct) };
+    });
+  }
 
   // ---------- Persistence ----------
   const defaults = () => ({
     settings: { sound: true, haptics: true, light: false },
     stats: { played: 0, total: 0, best: 0, cur: 0, max: 0, xp: 0, shields: 0, lastPlayedDay: null, checkedDay: null, history: [] },
     run: null,
+    practice: null,
+    premium: null,
+    seen: [],
   });
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
       if (!raw) return defaults();
       const d = defaults(), s = JSON.parse(raw);
-      return { settings: { ...d.settings, ...s.settings }, stats: { ...d.stats, ...s.stats }, run: s.run || null };
+      return { settings: { ...d.settings, ...s.settings }, stats: { ...d.stats, ...s.stats }, run: s.run || null, practice: s.practice || null, premium: s.premium || null, seen: s.seen || [] };
     } catch { return defaults(); }
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage blocked */ } }
@@ -72,7 +106,8 @@
   const state = load();
   const newRun = () => ({ day: today, status: 'intro', phase: null, i: 0, answers: [], score: 0, combo: 0, bestCombo: 0, life: { fifty: false, freeze: false, double: false }, cur: null, wager: null });
   if (!state.run || state.run.day !== today) state.run = newRun();
-  const run = state.run;
+  let run = state.run;
+  const isPremium = () => !!state.premium;
 
   // Streak check with shields (once per day)
   const pendingToasts = [];
@@ -168,7 +203,8 @@
     return { lvl, rem, need, name: LEVELS[Math.min(lvl - 1, LEVELS.length - 1)] };
   }
   function renderHeader() {
-    $('day-no').textContent = `#${today + 1}`;
+    $('day-no').textContent = run.mode === 'practice' ? '∞ Unlimited' : `#${today + 1}`;
+    $('day-no').classList.toggle('pro', run.mode === 'practice');
     $('streak-count').textContent = state.stats.cur;
     $('btn-stats').classList.toggle('hot', state.stats.cur >= 3);
     const { lvl, rem, need, name } = levelInfo(state.stats.xp);
@@ -392,6 +428,19 @@
     const st = state.stats;
     run.status = 'done';
     run.phase = null;
+    if (run.mode === 'practice') {
+      // Unlimited rounds earn XP but never touch the daily streak, best or average.
+      const correct = run.answers.filter((a) => a.ok).length;
+      run.prevBest = st.practiceBest || 0;
+      run.newBest = run.prevBest > 0 && run.score > run.prevBest;
+      st.practiceBest = Math.max(run.prevBest, run.score);
+      st.practicePlayed = (st.practicePlayed || 0) + 1;
+      run.xp = Math.round(run.score / 50) + correct * 2;
+      const before = levelInfo(st.xp).lvl;
+      st.xp += run.xp;
+      run.leveledUp = levelInfo(st.xp).lvl > before;
+      return;
+    }
     run.prevBest = st.best;
     run.newBest = st.played > 0 && run.score > st.best;
     st.played++;
@@ -415,14 +464,21 @@
     const st = state.stats;
     const correct = run.answers.filter((a) => a.ok).length;
     const avg = st.played ? st.total / st.played : 0;
+    const practice = run.mode === 'practice';
     let compare = '';
     if (run.newBest) compare = `You beat your old best of <b>${fmt(run.prevBest)}</b>.`;
+    else if (practice) compare = `Your Unlimited best is <b>${fmt(st.practiceBest)}</b>.`;
     else if (st.played > 1) compare = `Your best is <b>${fmt(st.best)}</b> and your average is <b>${fmt(avg)}</b>.`;
     else compare = `That's your score to beat tomorrow.`;
+    const unlimitedRow = practice
+      ? `<div class="more-row"><button class="go" id="btn-again">Play another round</button><button class="ghost" id="btn-back">Back to today</button></div>`
+      : isPremium()
+        ? `<button class="go" id="btn-unlimited">∞ Play an Unlimited round</button>`
+        : `<button class="upsell" id="btn-unlimited"><span>🔒 Can't wait until tomorrow?</span><b>Play unlimited rounds · ${PRICE}</b></button>`;
     screen.innerHTML = `
       <section class="done">
         ${pipsHTML()}
-        <div class="eyebrow">Day #${today + 1} complete</div>
+        <div class="eyebrow">${practice ? 'Unlimited round complete' : `Day #${today + 1} complete`}</div>
         <div class="rank">${rankFor(run.score)}${correct === QN ? ' · Perfect 10!' : ''}</div>
         <div class="final-score" id="final-score">${fresh ? 0 : fmt(run.score)}</div>
         <div class="pts-label">points</div>
@@ -432,13 +488,15 @@
           <div><b>${run.bestCombo}</b><span>Best combo</span></div>
           <div><b>+${run.xp}</b><span>XP earned</span></div>
         </div>
-        <p class="compare">${compare} ${st.cur > 1 ? `🔥 ${st.cur}-day streak.` : ''}</p>
+        <p class="compare">${compare} ${st.cur > 1 && !practice ? `🔥 ${st.cur}-day streak.` : ''}</p>
+        ${practice ? unlimitedRow : ''}
         <div class="next-row">
-          <div class="next"><span>Next ten in</span><b id="countdown">--:--:--</b></div>
+          <div class="next"><span>Next daily ten in</span><b id="countdown">--:--:--</b></div>
           <button class="share-btn" id="btn-share">Share score</button>
         </div>
+        ${practice ? '' : unlimitedRow}
         <details class="review">
-          <summary>Review today's answers</summary>
+          <summary>Review ${practice ? 'this round' : "today's answers"}</summary>
           <ol>${QS.map((q, idx) => {
             const a = run.answers[idx];
             const yours = a && a.k >= 0 ? q.options[a.k] : 'No answer';
@@ -447,6 +505,12 @@
         </details>
       </section>`;
     $('btn-share').addEventListener('click', share);
+    if (practice) {
+      $('btn-again').addEventListener('click', () => enterPractice(false));
+      $('btn-back').addEventListener('click', exitPractice);
+    } else {
+      $('btn-unlimited').addEventListener('click', () => enterPractice(false));
+    }
     tickCountdown();
     renderHeader();
     if (fresh) {
@@ -475,8 +539,66 @@
     const correct = run.answers.filter((a) => a.ok).length;
     const grid = run.answers.map((a) => (a.ok ? (a.left >= TIME / 2 ? '⚡' : '🟩') : a.k === -1 ? '⬛' : '🟥')).join('');
     const extra = [state.stats.cur > 1 ? `🔥${state.stats.cur}` : '', run.bestCombo >= 3 ? `combo ${run.bestCombo}` : ''].filter(Boolean).join(' · ');
-    return `Tenfold #${today + 1}: ${fmt(run.score)} pts (${correct}/10)\n${grid}${extra ? '\n' + extra : ''}`;
+    const label = run.mode === 'practice' ? 'Tenfold Unlimited' : `Tenfold #${today + 1}`;
+    return `${label}: ${fmt(run.score)} pts (${correct}/10)\n${grid}${extra ? '\n' + extra : ''}`;
   }
+
+  // ---------- Unlimited mode, paywall and unlock codes ----------
+  function enterPractice(resume) {
+    if (!isPremium()) return openPaywall();
+    if (!resume || !state.practice || state.practice.status === 'done') {
+      const qs = buildPractice(state.seen);
+      state.seen = [...state.seen, ...qs.map((q) => q.text)].slice(-200);
+      state.practice = { ...newRun(), mode: 'practice', status: 'playing', qs };
+    }
+    run = state.practice;
+    QS = run.qs;
+    renderHeader();
+    if (run.status === 'playing' && !run.phase) { sfx('tick'); beginQuestion(); } else render();
+  }
+  function exitPractice() {
+    run = state.run;
+    QS = DAILY_QS;
+    renderHeader();
+    render();
+  }
+
+  function openPaywall() {
+    $('pay-price').textContent = PRICE;
+    $('modal-pay').hidden = false;
+  }
+  function subscribe(e) {
+    // With a payment link set, the button is a real link and opens checkout in a new tab.
+    if (PAYMENT_LINK) return;
+    e.preventDefault();
+    toast("Subscriptions aren't open yet. Check back soon!", 2600);
+  }
+
+  async function sha256(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function redeem(raw) {
+    const code = String(raw || '').trim().toUpperCase();
+    if (!code) return false;
+    let role = null;
+    try { role = CODE_HASHES[await sha256(code)] || null; } catch { /* crypto unavailable */ }
+    if (!role) { toast("That code didn't work. Check it and try again."); return false; }
+    state.premium = { role, since: Date.now() };
+    save();
+    renderPremium();
+    hideModals();
+    toast(role === 'owner' ? '👑 Owner mode: Unlimited is on' : '∞ Unlimited unlocked. Enjoy!', 2600);
+    sfx('wager');
+    if (run.status === 'done') render();
+    return true;
+  }
+  function renderPremium() {
+    const p = state.premium;
+    $('premium-status').textContent = p ? (p.role === 'owner' ? '👑 Owner: Unlimited is on' : '∞ Unlimited is on') : `Free plan · Unlimited is ${PRICE}`;
+    $('code-row').hidden = !!p;
+  }
+
   async function share() {
     const text = shareText();
     try {
@@ -544,8 +666,26 @@
     }
   });
 
+  if (PAYMENT_LINK) $('btn-subscribe').href = PAYMENT_LINK;
+  $('btn-subscribe').addEventListener('click', subscribe);
+  $('btn-have-code').addEventListener('click', () => { hideModals(); $('modal-settings').hidden = false; $('code-input').focus(); });
+  $('code-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (await redeem($('code-input').value)) $('code-input').value = '';
+  });
+
   // ---------- Boot ----------
   applySettings();
+  renderPremium();
+  // A link ending in #<code> unlocks Unlimited on this device, then the code is cleared from the address.
+  if (location.hash.length > 1) {
+    const code = decodeURIComponent(location.hash.slice(1));
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+    if (/^(OWNER|PLAY)-/i.test(code) && !isPremium()) redeem(code);
+  }
+  if (state.run.status !== 'playing' && state.practice && state.practice.status === 'playing' && isPremium()) {
+    enterPractice(true);
+  }
   renderHeader();
   render();
   setInterval(tickCountdown, 1000);

@@ -18,3 +18,16 @@ No build step or dependencies. Host the folder on any static host (GitHub Pages,
 ## Questions
 `questions.js` has 99 easy, 75 medium and 75 hard questions: about 25 days before the pools come round again,
 after which they are reshuffled into new daily combinations. Add more entries to extend the run.
+
+## Tenfold Unlimited ($2.99/month)
+The daily ten stay free. After finishing them, players can buy **Unlimited**: as many extra rounds as they like,
+with random questions, extra XP and a separate Unlimited high score. Unlimited rounds never change the daily streak or stats.
+
+- **Taking payments:** create a $2.99/month recurring Stripe Payment Link and paste its URL into `PAYMENT_LINK`
+  at the top of `app.js`. Until then the Subscribe button says subscriptions aren't open yet.
+- **Unlocking:** Unlimited turns on with an unlock code, typed in Settings or opened as a link ending in `#<code>`.
+  Only SHA-256 hashes of the codes are in the source (`CODE_HASHES`). There is an owner code and a subscriber code;
+  put the subscriber code on Stripe's "after payment" confirmation page.
+- **Limits:** this is a static site, so the unlock lives in the player's browser. A shared subscriber code keeps working
+  and isn't cancelled when a subscription ends. For real per-user subscriptions, add accounts and verify payments
+  on a server (for example Supabase plus a Stripe webhook).

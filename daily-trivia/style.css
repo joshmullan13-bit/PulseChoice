@@ -223,3 +223,29 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Unlimited / paywall */
+.day-no.pro { color: var(--accent); }
+.upsell {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; width: 100%;
+  padding: 14px 16px; border-radius: 16px; border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.upsell span { color: var(--muted); font-size: 13px; }
+.upsell b { font-size: 16px; color: var(--accent); }
+.more-row { display: flex; flex-direction: column; gap: 10px; }
+.ghost { border: 1px solid var(--line); background: transparent; border-radius: 14px; padding: 12px; font-weight: 700; }
+.pay { display: flex; flex-direction: column; gap: 12px; }
+.pay h2 { font-size: 30px; margin: 0; }
+.perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.perks li { display: flex; gap: 12px; align-items: center; line-height: 1.4; }
+.perks b { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface2); color: var(--accent); }
+.pay-btn { display: block; text-align: center; text-decoration: none; }
+.center { text-align: center; }
+.premium-box { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.premium-box span { color: var(--muted); font-size: 13px; }
+.code-row { margin-top: 6px; }
+.code-inner { display: flex; gap: 8px; }
+.code-inner[hidden] { display: none; }
+.code-inner input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; text-transform: uppercase; }
+.code-inner button { border: none; border-radius: 10px; padding: 0 16px; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
