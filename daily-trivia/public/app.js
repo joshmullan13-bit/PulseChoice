@@ -358,11 +358,13 @@
         <p class="lede">Answer fast for bonus points, chain right answers into combos, then bet your score on the final question.</p>
         <div class="chips">${cats.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>
         <div class="target">${target}</div>
+        ${ONLINE ? '<div class="live" id="live-count" hidden></div>' : ''}
         <button class="go" id="btn-start">Play today's ten</button>
         <div class="two"><button class="ghost" id="btn-board">🏆 Rankings</button><button class="ghost" id="btn-hub">∞ Unlimited${isPremium() ? '' : ' 🔒'}</button></div>
         <p class="fine">${ONLINE && !run.offline ? 'Everyone plays the same ten. Your score goes on today\'s leaderboard. ' : ''}20 seconds a question. The clock keeps running if you leave.</p>
       </section>`;
     $('btn-start').addEventListener('click', startDaily);
+    if (ONLINE) loadLiveCount();
     $('btn-hub').addEventListener('click', () => go('hub'));
     $('btn-board').addEventListener('click', () => go('board'));
   }
@@ -717,7 +719,7 @@
             const q = pastQ(r, idx);
             const yours = a.k >= 0 ? q.options[a.k] : 'No answer';
             const reported = state.flagged.some((f) => f.h === textHash(q.text));
-            return `<li><span class="rq">${esc(q.text)}</span><span class="ans ${a.ok ? 'ok' : 'no'}">${a.ok ? '✓ ' + esc(q.options[q.correct]) : '✗ ' + esc(yours) + ' → ' + esc(q.options[q.correct])}</span>
+            return `<li data-slot="${idx}"><span class="rq">${esc(q.text)}</span><span class="ans ${a.ok ? 'ok' : 'no'}">${a.ok ? '✓ ' + esc(q.options[q.correct]) : '✗ ' + esc(yours) + ' → ' + esc(q.options[q.correct])}</span>
               <button class="report" data-idx="${idx}" ${reported ? 'disabled' : ''}>${reported ? 'Reported' : 'Report a problem'}</button></li>`;
           }).join('')}</ol>
         </details>
@@ -734,7 +736,7 @@
     });
     tickCountdown();
     renderHeader();
-    if (daily && r.online) loadRankCard();
+    if (daily && r.online) { loadRankCard(); loadAnswerStats(); }
     if (fresh) {
       sfx('finish');
       countTo($('final-score'), 0, r.score, 1400);
@@ -1034,6 +1036,47 @@
     });
   }
 
+  // Daily tiers by percentile, so a solid mid-table finish still feels like progress.
+  const TIERS = [[0.01, '💎', 'Diamond'], [0.05, '🔷', 'Platinum'], [0.15, '🥇', 'Gold'], [0.40, '🥈', 'Silver'], [1, '🥉', 'Bronze']];
+  function tierBadge(rank, total) {
+    if (!total) return '';
+    const share = (rank - 1) / total; // share of players ahead of you: #1 is always Diamond
+    const [, icon, name] = TIERS.find(([cut]) => share <= cut) || TIERS[TIERS.length - 1];
+    return `<div class="tier-badge tier-${name.toLowerCase()}"><span>${icon}</span><b>${name} tier</b><small>today</small></div>`;
+  }
+  async function loadLiveCount() {
+    try {
+      await initOnline();
+      const n = await call('daily_player_count', { p_day: today });
+      const el = $('live-count');
+      if (!el || !n) return;
+      el.innerHTML = `<i></i>${fmt(n)} ${n === 1 ? 'player has' : 'players have'} played today`;
+      el.hidden = false;
+    } catch { /* the counter is a nice-to-have */ }
+  }
+  // After the daily: how many players got each question right.
+  async function loadAnswerStats() {
+    try {
+      await initOnline();
+      const stats = await call('daily_answer_stats', { p_day: today });
+      if (!Array.isArray(stats) || !stats.length) return;
+      for (const s of stats) {
+        const li = screen.querySelector(`.review li[data-slot="${s.slot}"]`);
+        if (!li || li.querySelector('.pct')) continue;
+        const bar = document.createElement('span');
+        bar.className = 'pct';
+        bar.innerHTML = `<i style="width:${s.pct}%"></i><em>${s.pct}% of players got this right</em>`;
+        li.insertBefore(bar, li.querySelector('.report'));
+      }
+      const hardest = stats.reduce((a, b) => (b.pct < a.pct ? b : a));
+      const sum = screen.querySelector('.review summary');
+      if (sum && stats[0].players >= 3 && !sum.dataset.hard) {
+        sum.dataset.hard = '1';
+        sum.insertAdjacentHTML('beforeend', `<small> · hardest: Q${hardest.slot + 1} (${hardest.pct}% right)</small>`);
+      }
+    } catch { /* optional extra */ }
+  }
+
   async function loadRankCard() {
     try {
       await initOnline();
@@ -1043,6 +1086,7 @@
       const pct = Math.max(1, Math.round((d.me.rank / d.total) * 100));
       el.innerHTML = `
         <div class="rank-big"><b>#${fmt(d.me.rank)}</b><span>of ${fmt(d.total)} ${d.total === 1 ? 'player' : 'players'} today${d.total >= 10 ? ` · top ${pct}%` : ''}</span></div>
+        ${tierBadge(d.me.rank, d.total)}
         <ol class="podium">${d.rows.map((x) => `<li class="${x.me ? 'me' : ''}"><span>${MEDAL[x.rank - 1] || '#' + x.rank}</span><b>${esc(x.name)}</b><em>${fmt(x.value)}</em></li>`).join('')}</ol>
         <button class="ghost" id="btn-rank-more">See all rankings</button>
         ${account ? '' : '<button class="link-btn" id="btn-rank-save">💾 Save your streak: create a free account</button>'}`;
