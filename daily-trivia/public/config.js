@@ -1,0 +1,13 @@
+// TenFold settings. This is the only file you need to edit to go live.
+window.TENFOLD_CONFIG = {
+  // Online leaderboards (Supabase: Project Settings -> API). Leave empty to play offline only.
+  supabaseUrl: '',          // e.g. 'https://abcdefghijkl.supabase.co'
+  supabaseAnonKey: '',      // the "anon public" key (it is meant to be public)
+
+  // Unlimited subscription
+  paymentLink: '',          // your Stripe Payment Link, e.g. 'https://buy.stripe.com/...'
+  price: '$2.99/month',
+
+  // Added to shared results once the site is live, e.g. 'https://tenfold.io'
+  shareUrl: '',
+};

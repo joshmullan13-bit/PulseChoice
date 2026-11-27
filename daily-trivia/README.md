@@ -1,19 +1,45 @@
-# Tenfold: a daily general-knowledge game
+# TenFold: the daily trivia challenge
 
-Ten questions a day, the same ten for everyone, one attempt. Easy → medium → hard.
+Ten general-knowledge questions a day, the same ten for everyone, one attempt, with online rankings.
+To put it live at tenfold.io, follow **[GO-LIVE.md](GO-LIVE.md)**.
 
 - **Speed bonus**: up to +50% points for answering fast (20 s per question; the clock keeps running if you leave).
 - **Combos**: consecutive right answers multiply points ×1.2 → ×1.5 → ×2 → ×2.5.
 - **Final wager**: before question 10 you see its category and bet 0 / 25 / 50 / 100% of your score.
 - **Lifelines** (once per day each): 50:50, Freeze the clock, Double or nothing.
-- **Progress**: daily streak 🔥, streak shields 🛡️ (one per 7-day streak, max 2), XP levels, personal best and average, last-7-days chart.
-- Shareable result line, answer review, sound + vibration, light theme, installable offline PWA.
+- **Rankings**: today, this week, all time and streaks, plus your rank after every daily.
+- Shareable results, answer review, sound and vibration, light theme, installable offline web app.
+
+## Layout
+| Folder | What's in it |
+| --- | --- |
+| `public/` | The website. This is the folder you host. Settings are in `public/config.js`. |
+| `supabase/` | The leaderboard database: schema and two years of daily questions, to run in Supabase. |
+| `tools/` | Scripts that build the question bank, the daily files and the images, plus tests. |
 
 ## Run locally
 ```
-cd daily-trivia && python3 -m http.server 8080
+cd daily-trivia/public && python3 -m http.server 8080
 ```
-No build step or dependencies. Host the folder on any static host (GitHub Pages, Netlify, Vercel).
+Without Supabase settings in `config.js` the game runs fully offline, keeping scores on the device.
+
+## Online rankings: how they stay fair
+The server runs the daily ten (`supabase/01_schema.sql`). It sends one question at a time and never sends an answer
+before the player has answered. It times each answer on its own clock (20 seconds plus 1.5 seconds for the network)
+and works out the score with the same rules as the app. A player can't submit a score, replay a day, take extra time
+or see an answer early. Players sign in anonymously (no email) and pick a unique leaderboard name.
+
+What it can't stop: the whole question bank ships with the game for Unlimited and offline play, so a determined cheater
+could build a tool that looks answers up within the 20 seconds. Keeping every daily question off the device would
+close that gap, at the cost of Unlimited losing those questions.
+
+If the server can't be reached, players can play the daily offline; that round isn't ranked.
+
+### Tests
+- `tools/test/test_backend.js`: 43 checks of the database rules against a local PostgreSQL with
+  `tools/test/supabase_shim.sql` (a stand-in for Supabase's auth schema and roles) and `supabase/*.sql` loaded.
+- `tools/test/fake_supabase.js`: a small stand-in for the Supabase API on top of that database, so the real app
+  (with the real Supabase client library) can be played end to end in a browser.
 
 ## Game modes
 - **Daily ten** (free): the same ten questions for everyone, one attempt a day, easy to hard.
@@ -25,9 +51,9 @@ No build step or dependencies. Host the folder on any static host (GitHub Pages,
 - Players can report a bad question from the answer review; it's hidden for them, and Settings can copy the list.
 
 ## Payments and unlock codes
-Settings live at the top of `app.js`: `PAYMENT_LINK`, `PRICE`, `SHARE_URL` and `CODE_HASHES`.
+Settings live in `public/config.js` (`paymentLink`, `price`, `shareUrl`). Unlock-code hashes are `CODE_HASHES` at the top of `public/app.js`.
 
-- **Taking payments:** create a $2.99/month recurring Stripe Payment Link and paste its URL into `PAYMENT_LINK`.
+- **Taking payments:** create a $2.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
   Until then the Subscribe button says subscriptions aren't open yet.
 - **Unlocking:** Unlimited turns on with an unlock code, typed in Settings or opened as a link ending in `#<code>`.
   Only SHA-256 hashes of the codes are in the source. There is an owner code and a subscriber code; put the
@@ -37,7 +63,7 @@ Settings live at the top of `app.js`: `PAYMENT_LINK`, `PRICE`, `SHARE_URL` and `
   payments on a server (for example Supabase plus a Stripe webhook).
 
 ## Questions
-`questions.js` holds about 13,600 questions plus a two-year daily schedule. It is generated; don't edit it by hand.
+`public/questions.js` holds about 13,600 questions plus a two-year daily schedule. It is generated; don't edit it by hand.
 
 | Source | Questions | Notes |
 | --- | --- | --- |
@@ -57,10 +83,12 @@ git clone --depth 1 https://github.com/uberspot/OpenTriviaQA.git /tmp/otqa
 cd /tmp && npm pack wordlist-english world-countries periodic-table && for f in *.tgz; do mkdir -p "${f%.tgz}" && tar xzf "$f" -C "${f%.tgz}"; done
 python3 tools/build_questions.py --otqa /tmp/otqa --words /tmp/wordlist-english-*/package \
   --countries /tmp/world-countries-*/package/countries.json --elements /tmp/periodic-table-*/package/data.json
+node tools/export_daily_sql.js   # rewrites supabase/02_... to 05_... for the online daily
 ```
-To add questions, add rows to `tools/authored.py` or `tools/curated_questions.js` and rebuild.
+To add questions, add rows to `tools/authored.py` or `tools/curated_questions.js` and rebuild. Rebuilding changes
+the daily schedule, so run the new `supabase/02_`–`05_` files in Supabase right after deploying the new site.
 
 ### Licences
-- OpenTriviaQA questions: CC BY-SA 4.0. The adapted questions in `questions.js` are therefore also CC BY-SA 4.0,
+- OpenTriviaQA questions: CC BY-SA 4.0. The adapted questions in `public/questions.js` and `supabase/02_`–`05_` are therefore also CC BY-SA 4.0,
   and the game must credit the source (it does, in How to play). Selling the game is allowed.
 - Country data: ODbL 1.0 (mledoze/countries). Element data: ISC (periodic-table).

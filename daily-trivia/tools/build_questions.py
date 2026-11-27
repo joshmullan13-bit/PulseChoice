@@ -24,7 +24,7 @@ import generated  # noqa: E402
 import otqa  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', 'questions.js')
+OUT = os.path.join(HERE, '..', 'public', 'questions.js')
 DAYS = 730
 # Small categories are folded into bigger ones so every category has enough questions to play.
 MERGE = {'Human body': 'Science', 'Tech': 'Science', 'Entertainment': 'TV', 'Space': 'Science & Space',

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://tenfold.io/sitemap.xml

@@ -1,0 +1,5 @@
+# Netlify settings. When connecting the repository, set the base directory to daily-trivia.
+# Headers and redirects live in public/_headers and public/_redirects, so they also apply to
+# drag-and-drop deploys and to Cloudflare Pages.
+[build]
+  publish = "public"

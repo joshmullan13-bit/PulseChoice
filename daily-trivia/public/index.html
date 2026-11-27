@@ -3,15 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <title>Tenfold Daily</title>
-  <meta name="description" content="Ten general-knowledge questions a day. Answer fast, build combos, wager it all on the last one." />
+  <title>TenFold – the daily trivia challenge</title>
+  <meta name="description" content="Ten general-knowledge questions a day, the same for everyone. Answer fast, build combos, bet it all on the last one and climb the daily leaderboard." />
+  <link rel="canonical" href="https://tenfold.io/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="TenFold" />
+  <meta property="og:title" content="TenFold – the daily trivia challenge" />
+  <meta property="og:description" content="Ten questions a day. One shot. Climb today's leaderboard." />
+  <meta property="og:url" content="https://tenfold.io/" />
+  <meta property="og:image" content="https://tenfold.io/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="TenFold – the daily trivia challenge" />
+  <meta name="twitter:description" content="Ten questions a day. One shot. Climb today's leaderboard." />
+  <meta name="twitter:image" content="https://tenfold.io/og.png" />
   <meta name="theme-color" content="#0e1118" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Tenfold" />
+  <meta name="apple-mobile-web-app-title" content="TenFold" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TenFold","url":"https://tenfold.io/","applicationCategory":"GameApplication","operatingSystem":"Any","description":"A daily general-knowledge trivia game with global leaderboards.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" />
@@ -20,12 +34,12 @@
 <body>
   <div id="app">
     <header class="top">
-      <button class="icon-btn" id="btn-help" aria-label="How to play">?</button>
       <div class="brand">
-        <h1>Tenfold</h1>
+        <h1>TenFold</h1>
         <span class="day-no" id="day-no">#1</span>
       </div>
       <div class="top-right">
+        <button class="icon-btn" id="btn-rankings" aria-label="Rankings">🏆</button>
         <button class="streak-pill" id="btn-stats" aria-label="Your stats">
           <span class="flame">🔥</span><span id="streak-count">0</span>
         </button>
@@ -68,13 +82,14 @@
     <div class="sheet">
       <button class="close" data-close aria-label="Close">&times;</button>
       <h2>How to play</h2>
-      <p>Every day you get <b>ten general-knowledge questions</b>, the same ten as everyone else. They start easy and get harder. You only get one go.</p>
+      <p>Every day you get <b>ten general-knowledge questions</b>, the same ten as everyone else. They start easy and get harder. You only get one go, and your score goes on <b>today's leaderboard</b>.</p>
       <ul class="rules">
         <li><b>⏱ 20 seconds a question.</b> The faster you answer, the more points you get, up to +50%.</li>
         <li><b>🔥 Combos.</b> Chain right answers to multiply your points: ×1.2, ×1.5, ×2, then ×2.5. One wrong answer resets it.</li>
         <li><b>🎲 The final wager.</b> Before question 10 you see its category and choose how much of your score to bet on it.</li>
         <li><b>🛟 Three lifelines, once each per day:</b> 50:50 removes two wrong answers, Freeze stops the clock, Double makes the question worth twice as much (or costs you its value if you miss).</li>
         <li><b>🛡️ Streak shields.</b> Play 7 days in a row to earn a shield (you can hold 2). If you miss a day, a shield keeps your streak alive.</li>
+        <li><b>🏆 Rankings.</b> See where you stand today, this week, all time, and on the streak board.</li>
         <li><b>🏅 Badges and levels.</b> Every round earns XP. Unlock 20 badges for streaks, combos, perfect rounds and more.</li>
         <li><b>∞ Unlimited modes.</b> Quick Ten, Survival (three lives, harder and harder) and Pick a topic. Your first Quick Ten is free.</li>
       </ul>
@@ -89,6 +104,10 @@
     <div class="sheet">
       <button class="close" data-close aria-label="Close">&times;</button>
       <h2>Settings</h2>
+      <div class="setting" id="name-row" hidden>
+        <div><b>Leaderboard name</b><span id="name-current">Not set yet</span></div>
+        <button class="small-btn" id="btn-name-change">Change</button>
+      </div>
       <label class="setting" for="set-sound">
         <div><b>Sound effects</b><span>Ticks, chimes and buzzers</span></div>
         <input type="checkbox" id="set-sound" />
@@ -106,7 +125,7 @@
         <button class="small-btn" id="btn-copy-reports" hidden>Copy list</button>
       </div>
       <div class="premium-box">
-        <b>Tenfold Unlimited</b>
+        <b>TenFold Unlimited</b>
         <span id="premium-status">Free plan</span>
         <form id="code-form" class="code-row">
           <div id="code-row" class="code-inner">
@@ -115,14 +134,30 @@
           </div>
         </form>
       </div>
-      <p class="fine">Tip: add Tenfold to your home screen to play it like an app.</p>
+      <button class="ghost wide-btn" id="btn-help">How to play</button>
+      <p class="fine">Tip: add TenFold to your home screen to play it like an app.</p>
+      <p class="fine links"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-name" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Pick a leaderboard name</h2>
+      <p class="fine">Everyone sees this next to your score. Use 2 to 16 letters, numbers, spaces, dots, dashes or underscores.</p>
+      <form id="name-form" class="name-form">
+        <input id="name-input" type="text" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="e.g. QuizWhiz" aria-label="Leaderboard name" required />
+        <p class="form-error" id="name-error" role="alert"></p>
+        <button class="go" id="name-save" type="submit">Save and play</button>
+        <button class="ghost" id="name-cancel" type="button">Not now</button>
+      </form>
     </div>
   </div>
 
   <div class="modal" id="modal-pay" hidden>
     <div class="sheet pay">
       <button class="close" data-close aria-label="Close">&times;</button>
-      <div class="eyebrow">Tenfold Unlimited</div>
+      <div class="eyebrow">TenFold Unlimited</div>
       <h2>Why stop at ten?</h2>
       <ul class="perks">
         <li><b>∞</b><span>Play as many rounds as you like, any time of day</span></li>
@@ -137,6 +172,7 @@
     </div>
   </div>
 
+  <script src="config.js"></script>
   <script src="questions.js"></script>
   <script src="app.js"></script>
 </body>
