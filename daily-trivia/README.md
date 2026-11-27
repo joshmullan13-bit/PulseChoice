@@ -84,6 +84,7 @@ cd /tmp && npm pack wordlist-english world-countries periodic-table && for f in 
 python3 tools/build_questions.py --otqa /tmp/otqa --words /tmp/wordlist-english-*/package \
   --countries /tmp/world-countries-*/package/countries.json --elements /tmp/periodic-table-*/package/data.json
 node tools/export_daily_sql.js   # rewrites supabase/02_... to 05_... for the online daily
+node tools/export_daily_index.js # rewrites public/daily.js, the small file the game loads first
 ```
 To add questions, add rows to `tools/authored.py` or `tools/curated_questions.js` and rebuild. Rebuilding changes
 the daily schedule, so run the new `supabase/02_`–`05_` files in Supabase right after deploying the new site.

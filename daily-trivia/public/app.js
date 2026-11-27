@@ -74,11 +74,24 @@
 
   // ---------- Question bank ----------
   // Row: [category index, tier, checked, question, correct, wrong, wrong, wrong]
-  const BANK = window.QBANK;
-  const ROWS = BANK.q;
-  const HASHES = new Array(ROWS.length);
-  const CAT_COUNTS = BANK.cats.map(() => 0);
-  ROWS.forEach((r) => CAT_COUNTS[r[0]]++);
+  // daily.js (small, loaded first) has the categories, counts and daily line-up, so the home screen
+  // appears at once. The full bank (questions.js) loads in the background and is only needed for
+  // Unlimited and offline play.
+  const IDX = window.QDAILY;
+  const CAT_COUNTS = IDX.catCounts;
+  let BANK = null, ROWS = [], HASHES = [], bankPromise = null;
+  function loadBank() {
+    if (BANK) return Promise.resolve(BANK);
+    if (!bankPromise) {
+      bankPromise = (window.QBANK ? Promise.resolve() : loadScript('questions.js')).then(() => {
+        BANK = window.QBANK;
+        ROWS = BANK.q;
+        HASHES = new Array(ROWS.length);
+        return BANK;
+      }).catch((e) => { bankPromise = null; throw e; });
+    }
+    return bankPromise;
+  }
   const FLAG_RE = /([\u{1F1E6}-\u{1F1FF}]{2})/u;
 
   function textHash(s) {
@@ -93,7 +106,7 @@
   function makeQ(id, seed) {
     const r = ROWS[id];
     const options = shuffled(r.slice(4, 8), seed);
-    return { id, cat: BANK.cats[r[0]], tier: r[1], text: r[3], options, correct: options.indexOf(r[4]) };
+    return { id, cat: IDX.cats[r[0]], tier: r[1], text: r[3], options, correct: options.indexOf(r[4]) };
   }
   const qAt = (r, k) => makeQ(r.ids[k], r.seed + k * 7919);
   // Online daily runs get their questions from the server; everything else comes from the local bank.
@@ -146,7 +159,7 @@
     }, extra || {});
   }
   if (!state.run || state.run.day !== today || !state.run.ids) {
-    state.run = Object.assign(newRun('daily', BANK.daily[today % BANK.daily.length].slice()), { status: 'intro' });
+    state.run = Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro' });
   }
   const isPremium = () => !!state.premium;
 
@@ -471,7 +484,7 @@
   function renderIntro() {
     Music.energy(0.35);
     const st = state.stats;
-    const cats = [...new Set(run.ids.map((id) => BANK.cats[ROWS[id][0]]))];
+    const cats = [...new Set(IDX.dcats[today % IDX.dcats.length].map((c) => IDX.cats[c]))];
     const avg = st.played ? st.total / st.played : 0;
     const target = st.played
       ? `<div><b>${fmt(st.best)}</b></div><span>Your best score. Your average is ${fmt(avg)}. Can you beat it today?</span>`
@@ -559,16 +572,22 @@
   }
   function startTimer() {
     const fill = $('timer-fill'), num = $('timer-num'), box = $('timer');
+    let lastLabel = '';
     const tick = () => {
       if (view !== 'run' || run.phase !== 'q' || locked) return;
       const t = timeLeft();
       fill.style.transform = `scaleX(${t / TIME})`;
       const sec = Math.ceil(t);
       const frozen = run.cur.frozenLeft != null;
-      num.textContent = frozen ? `❄️ ${sec}s frozen` : `${sec}s`;
-      box.classList.toggle('frozen', frozen);
-      box.classList.toggle('warn', t <= 10 && t > 5);
-      box.classList.toggle('danger', t <= 5 && !frozen);
+      // Only touch the text and colours when they change, not every frame.
+      const label = frozen ? `❄️ ${sec}s frozen` : `${sec}s`;
+      if (label !== lastLabel) {
+        lastLabel = label;
+        num.textContent = label;
+        box.classList.toggle('frozen', frozen);
+        box.classList.toggle('warn', t <= 10 && t > 5);
+        box.classList.toggle('danger', t <= 5 && !frozen);
+      }
       if (t <= 5 && !frozen && sec !== lastTickSec && sec > 0) { lastTickSec = sec; sfx('tick'); }
       if (t <= 0) return answer(-1);
       raf = requestAnimationFrame(tick);
@@ -886,7 +905,7 @@
       <section class="hub">
         <div class="eyebrow">TenFold Unlimited</div>
         <h2 class="hub-title">Keep playing.</h2>
-        <p class="lede">${premium ? `${fmt(ROWS.length)} questions across ${BANK.cats.length} topics. Pick a mode.`
+        <p class="lede">${premium ? `${fmt(IDX.n)} questions across ${IDX.cats.length} topics. Pick a mode.`
           : `Unlimited is ${PRICE}. Your daily ten always stay free.${trial ? ' Try one Quick Ten on us.' : ''}`}</p>
         <div class="modes">
           <button class="mode" data-mode="quick"><span class="mode-ico">⚡</span><div><b>Quick Ten ${trial ? '<span class="free">Free try</span>' : lock}</b>
@@ -894,7 +913,7 @@
           <button class="mode" data-mode="survival"><span class="mode-ico">❤️</span><div><b>Survival ${lock}</b>
             <span>Three lives. Questions get harder the longer you last.</span>${st.bestSurvival ? `<em>Record ${st.bestSurvival} right</em>` : ''}</div></button>
           <button class="mode" data-mode="category"><span class="mode-ico">🎯</span><div><b>Pick a topic ${lock}</b>
-            <span>Ten questions from one of ${BANK.cats.length} categories.</span></div></button>
+            <span>Ten questions from one of ${IDX.cats.length} categories.</span></div></button>
         </div>
         ${premium ? '' : `<button class="go" id="btn-unlock">Unlock Unlimited · ${PRICE}</button>`}
         <button class="ghost" id="btn-today">Back to today</button>
@@ -910,12 +929,12 @@
   }
 
   function renderCats() {
-    const order = BANK.cats.map((c, i) => i).sort((a, b) => BANK.cats[a].localeCompare(BANK.cats[b]));
+    const order = IDX.cats.map((c, i) => i).sort((a, b) => IDX.cats[a].localeCompare(IDX.cats[b]));
     screen.innerHTML = `
       <section class="hub">
         <div class="eyebrow">Pick a topic</div>
         <h2 class="hub-title">What do you know best?</h2>
-        <div class="cat-grid">${order.map((i) => `<button class="cat-btn" data-cat="${i}"><b>${esc(BANK.cats[i])}</b><span>${fmt(CAT_COUNTS[i])} questions</span></button>`).join('')}</div>
+        <div class="cat-grid">${order.map((i) => `<button class="cat-btn" data-cat="${i}"><b>${esc(IDX.cats[i])}</b><span>${fmt(CAT_COUNTS[i])} questions</span></button>`).join('')}</div>
         <button class="ghost" id="btn-back">Back</button>
       </section>`;
     screen.querySelector('.cat-grid').addEventListener('click', (e) => {
@@ -925,15 +944,19 @@
     $('btn-back').addEventListener('click', () => go('hub'));
   }
 
-  function startExtra(mode, cat) {
+  async function startExtra(mode, cat) {
     const premium = isPremium();
     const trial = !premium && !state.trialUsed && mode === 'quick';
     if (!premium && !trial) return openPaywall();
+    if (!BANK) {
+      toast('Loading questions…', 1200);
+      try { await loadBank(); } catch { toast("Couldn't load the questions. Check your connection and try again.", 3000); return; }
+    }
     if (trial) { state.trialUsed = true; toast('⚡ Your free Unlimited round. Enjoy!', 2200); }
     const extra = { trial };
     let ids = [];
     if (mode === 'quick') ids = quickIds();
-    else if (mode === 'category') { ids = categoryIds(cat); extra.cat = cat; extra.catName = BANK.cats[cat]; }
+    else if (mode === 'category') { ids = categoryIds(cat); extra.cat = cat; extra.catName = IDX.cats[cat]; }
     state.extra = newRun(mode, ids, extra);
     view = 'run';
     run = state.extra;
@@ -1078,6 +1101,18 @@
       }
       return;
     }
+    await playOffline();
+  }
+  async function playOffline() {
+    const btn = $('btn-start') || $('btn-offline');
+    if (!BANK && btn) { btn.disabled = true; btn.textContent = 'Loading questions…'; }
+    try { await loadBank(); } catch {
+      if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
+      toast("Couldn't load the questions. Check your connection and try again.", 3000);
+      return;
+    }
+    run = state.run;
+    view = 'run';
     run.status = 'playing';
     beginQuestion();
   }
@@ -1160,11 +1195,8 @@
       }
     });
     if (!started) $('btn-offline').addEventListener('click', () => {
-      run = state.run;
-      run.offline = true;
-      run.status = 'playing';
-      view = 'run';
-      beginQuestion();
+      state.run.offline = true;
+      playOffline();
     });
   }
 
@@ -1499,7 +1531,7 @@
   // ---------- Unlimited: paywall and unlock codes ----------
   function openPaywall() {
     $('pay-price').textContent = PRICE;
-    $('pay-count').textContent = fmt(ROWS.length);
+    $('pay-count').textContent = fmt(IDX.n);
     $('modal-pay').hidden = false;
   }
   function subscribe(e) {
@@ -1602,9 +1634,13 @@
     screen.innerHTML = '<section class="hub"><div class="eyebrow">Reconnecting</div><h2 class="hub-title">Back to your round…</h2></section>';
     initOnline().then(() => call('daily_state', { p_day: today })).then(applyState).catch(onlineError);
   } else {
-    render();
+    const needsBank = run !== state.run || (state.run.status !== 'intro' && !state.run.online);
+    if (needsBank) loadBank().then(render).catch(() => { state.extra = null; run = state.run; render(); });
+    else render();
     if (ONLINE) initOnline().catch(() => { /* retried when needed */ });
   }
+  // Fetch the full bank quietly once the page is idle, so Unlimited starts instantly.
+  setTimeout(() => loadBank().catch(() => {}), 2500);
   setInterval(tickCountdown, 1000);
   pendingToasts.forEach((m, i) => setTimeout(() => toast(m, 3000), 400 + i * 3200));
   let firstVisit = false;
