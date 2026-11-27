@@ -14,6 +14,7 @@
   const CODE_HASHES = {
     '4d6442488030c1af8092eb9aaf6b45792e78c22a40958b37919efb67463939c9': 'owner',
     '6fa052d0a82076f392f73d92145631ec0126bfa1ac602f5f8f36d78cdd6718bf': 'subscriber',
+    'd2cf92ac53c7e83e22b9f79ba78b6f11bcf2e1758cf591acb097e5ac1c0ed20b': 'friend', // free trial code to share with friends
   };
 
   // ---------- Game constants ----------
@@ -1253,7 +1254,7 @@
   if (location.hash.length > 1) {
     const code = decodeURIComponent(location.hash.slice(1));
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
-    if (/^(OWNER|PLAY)-/i.test(code) && !isPremium()) redeem(code);
+    if (/^(OWNER|PLAY|FRIEND)-/i.test(code) && !isPremium()) redeem(code);
   }
   renderNameSetting();
   // Pick an unfinished Unlimited round back up after a reload.
