@@ -104,6 +104,10 @@
     <div class="sheet">
       <button class="close" data-close aria-label="Close">&times;</button>
       <h2>Settings</h2>
+      <div class="setting" id="account-row" hidden>
+        <div><b>Account</b><span id="account-status">Create an account to keep your name, streak and scores on any device.</span></div>
+        <button class="small-btn" id="btn-account">Sign up</button>
+      </div>
       <div class="setting" id="name-row" hidden>
         <div><b>Leaderboard name</b><span id="name-current">Not set yet</span></div>
         <button class="small-btn" id="btn-name-change">Change</button>
@@ -150,6 +154,24 @@
         <p class="form-error" id="name-error" role="alert"></p>
         <button class="go" id="name-save" type="submit">Save and play</button>
         <button class="ghost" id="name-cancel" type="button">Not now</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-account" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Your TenFold account</h2>
+      <div class="tabs acct-tabs" role="tablist">
+        <button class="tab on" role="tab" aria-selected="true" data-acct="signup" type="button">Create account</button>
+        <button class="tab" role="tab" aria-selected="false" data-acct="signin" type="button">Sign in</button>
+      </div>
+      <p class="fine" id="acct-help">Keep your name, streak, badges and scores on any device.</p>
+      <form id="acct-form" class="name-form">
+        <input id="acct-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" aria-label="Email" required />
+        <input id="acct-pass" type="password" autocomplete="new-password" minlength="6" placeholder="Password (at least 6 characters)" aria-label="Password" required />
+        <p class="form-error" id="acct-error" role="alert"></p>
+        <button class="go" id="acct-submit" type="submit">Create account</button>
       </form>
     </div>
   </div>

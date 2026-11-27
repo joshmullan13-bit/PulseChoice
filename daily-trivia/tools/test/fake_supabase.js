@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A small stand-in for the Supabase API, for testing the app locally against a real PostgreSQL
 // that has tools/test/supabase_shim.sql and supabase/*.sql loaded. It implements just what the app
-// uses: anonymous sign-up (/auth/v1/signup), the current user, token refresh, and RPC calls
+// uses: anonymous sign-up (/auth/v1/signup), adding an email and password to a guest
+// (PUT /auth/v1/user), password sign-in, sign-out, the current user, token refresh, and RPC calls
 // (/rest/v1/rpc/<function>), run with the caller's role and claims like PostgREST would.
 // Usage: PGURL=... PORT=8788 node tools/test/fake_supabase.js   (needs: npm i pg jsonwebtoken)
 const http = require('http');
@@ -13,6 +14,7 @@ const SECRET = 'local-test-secret-not-for-production';
 const ANON_KEY = jwt.sign({ role: 'anon', iss: 'local' }, SECRET);
 const pool = new Pool({ connectionString: process.env.PGURL });
 const port = +(process.env.PORT || 8788);
+const accounts = new Map(); // uid -> { email, password }
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -23,11 +25,16 @@ function send(res, status, body) {
   });
   res.end(body === undefined ? '' : JSON.stringify(body));
 }
+function userOf(uid) {
+  const a = accounts.get(uid) || {};
+  return { id: uid, aud: 'authenticated', role: 'authenticated', email: a.email || '', is_anonymous: !(a.email && a.password),
+           app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+}
 function session(uid) {
   const now = Math.floor(Date.now() / 1000);
-  const user = { id: uid, aud: 'authenticated', role: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const user = userOf(uid);
   return {
-    access_token: jwt.sign({ sub: uid, role: 'authenticated', aud: 'authenticated', is_anonymous: true, exp: now + 3600 }, SECRET),
+    access_token: jwt.sign({ sub: uid, role: 'authenticated', aud: 'authenticated', is_anonymous: user.is_anonymous, exp: now + 3600 }, SECRET),
     token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: uid, user,
   };
 }
@@ -48,12 +55,35 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname === '/auth/v1/token' && req.method === 'POST') {
       const body = await readBody(req);
+      if (url.searchParams.get('grant_type') === 'password') {
+        for (const [uid, o] of accounts) if (o.email === String(body.email).toLowerCase() && o.password === body.password) return send(res, 200, session(uid));
+        return send(res, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+      }
       return send(res, 200, session(body.refresh_token));
+    }
+    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') {
+      const c = claims(req);
+      if (!c.sub) return send(res, 401, { code: 401, error_code: 'no_authorization', msg: 'not signed in' });
+      const body = await readBody(req);
+      const a = accounts.get(c.sub) || {};
+      if (body.email) {
+        for (const [uid, o] of accounts) if (uid !== c.sub && o.email === body.email.toLowerCase()) {
+          return send(res, 422, { code: 422, error_code: 'email_exists', msg: 'A user with this email address has already been registered' });
+        }
+        a.email = body.email.toLowerCase();
+      }
+      if (body.password) {
+        if (body.password.length < 6) return send(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' });
+        a.password = body.password;
+      }
+      accounts.set(c.sub, a);
+      return send(res, 200, userOf(c.sub));
     }
     if (url.pathname === '/auth/v1/user') {
       const c = claims(req);
-      return c.sub ? send(res, 200, session(c.sub).user) : send(res, 401, { message: 'not signed in' });
+      return c.sub ? send(res, 200, userOf(c.sub)) : send(res, 401, { message: 'not signed in' });
     }
+    if (url.pathname === '/auth/v1/logout') return send(res, 204);
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
     if (m && req.method === 'POST') {
       const args = await readBody(req);

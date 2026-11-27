@@ -354,3 +354,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .icon-btn { width: 36px; height: 36px; }
   .streak-pill { height: 36px; padding: 0 10px; }
 }
+
+/* Account sheet */
+.acct-tabs { grid-template-columns: 1fr 1fr; margin-bottom: 4px; }
+#account-status { word-break: break-word; }
+.link-btn { border: none; background: none; padding: 4px 0; font-weight: 700; font-size: 14px; color: var(--accent); text-align: left; }

@@ -641,6 +641,7 @@
     st.xp += r.xp;
     r.leveledUp = levelInfo(st.xp).lvl > lvlBefore;
     r.newBadges = checkBadges(r, correct);
+    syncProgress();
   }
 
   function checkBadges(r, correct) {
@@ -899,6 +900,8 @@
           if (error) throw error;
         }
         online.me = await call('get_me');
+        await refreshAccount();
+        if (account && online.me && online.me.progress) mergeProgress(online.me.progress);
         renderNameSetting();
         return true;
       })().catch((e) => { online.ready = null; throw e; });
@@ -1041,8 +1044,10 @@
       el.innerHTML = `
         <div class="rank-big"><b>#${fmt(d.me.rank)}</b><span>of ${fmt(d.total)} ${d.total === 1 ? 'player' : 'players'} today${d.total >= 10 ? ` · top ${pct}%` : ''}</span></div>
         <ol class="podium">${d.rows.map((x) => `<li class="${x.me ? 'me' : ''}"><span>${MEDAL[x.rank - 1] || '#' + x.rank}</span><b>${esc(x.name)}</b><em>${fmt(x.value)}</em></li>`).join('')}</ol>
-        <button class="ghost" id="btn-rank-more">See all rankings</button>`;
+        <button class="ghost" id="btn-rank-more">See all rankings</button>
+        ${account ? '' : '<button class="link-btn" id="btn-rank-save">💾 Save your streak: create a free account</button>'}`;
       $('btn-rank-more').addEventListener('click', () => go('board'));
+      if (!account) $('btn-rank-save').addEventListener('click', () => openAccount('signup'));
     } catch {
       if ($('rank-card')) $('rank-card').innerHTML = '<span class="fine">Couldn\'t load the ranking. Check your connection.</span>';
     }
@@ -1099,6 +1104,143 @@
     }
   }
 
+  // ---------- Accounts (email and password) ----------
+  // Players start as anonymous guests. Creating an account adds an email and password to the same
+  // guest account, so their name and scores stay. Progress kept on the device (streak, level,
+  // badges, bests, Unlimited) is saved to the server and merged back in when they sign in elsewhere.
+  let account = null; // { email } once signed in with an account
+  async function refreshAccount() {
+    try {
+      const { data } = await online.sb.auth.getUser();
+      const u = data && data.user;
+      account = u && !u.is_anonymous && u.email ? { email: u.email } : null;
+    } catch { account = null; }
+    renderAccount();
+  }
+  function renderAccount() {
+    $('account-row').hidden = !ONLINE;
+    $('account-status').textContent = account
+      ? `Signed in as ${account.email}`
+      : 'Create an account to keep your name, streak and scores on any device.';
+    $('btn-account').textContent = account ? 'Sign out' : 'Sign up';
+  }
+  const progressSnapshot = () => ({ stats: state.stats, badges: state.badges, premium: state.premium });
+  let syncTimer = null;
+  function syncProgress() {
+    if (!ONLINE || !online.sb || !online.me) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { call('save_progress', { p_progress: progressSnapshot() }).catch(() => {}); }, 800);
+  }
+  // Combine saved progress with this device's: highest numbers win, badges add up, the latest streak counts.
+  function mergeProgress(p) {
+    if (!p || typeof p !== 'object') return;
+    const st = state.stats, ps = p.stats || {};
+    for (const k of ['played', 'total', 'best', 'max', 'xp', 'rounds', 'bestQuick', 'bestSurvival', 'answered', 'right', 'flagsRight', 'shields']) {
+      if (typeof ps[k] === 'number') st[k] = Math.max(st[k] || 0, ps[k]);
+    }
+    if (ps.lastPlayedDay != null && (st.lastPlayedDay == null || ps.lastPlayedDay > st.lastPlayedDay
+        || (ps.lastPlayedDay === st.lastPlayedDay && (ps.cur || 0) > (st.cur || 0)))) {
+      st.lastPlayedDay = ps.lastPlayedDay;
+      st.cur = ps.cur || 0;
+    }
+    if (Array.isArray(ps.history)) {
+      const byDay = new Map(st.history.map((h) => [h.day, h]));
+      for (const h of ps.history) if (h && (!byDay.has(h.day) || h.score > byDay.get(h.day).score)) byDay.set(h.day, h);
+      st.history = [...byDay.values()].sort((a, b) => a.day - b.day).slice(-60);
+    }
+    if (p.badges && typeof p.badges === 'object') for (const [k, v] of Object.entries(p.badges)) if (!state.badges[k]) state.badges[k] = v;
+    if (p.premium && (!state.premium || (p.premium.role === 'owner' && state.premium.role !== 'owner'))) state.premium = p.premium;
+    save();
+    renderPremium();
+    renderHeader();
+  }
+
+  let acctMode = 'signup';
+  function openAccount(mode) {
+    acctMode = mode;
+    hideModals();
+    $('acct-error').textContent = '';
+    renderAcctMode();
+    $('modal-account').hidden = false;
+  }
+  function renderAcctMode() {
+    const up = acctMode === 'signup';
+    document.querySelectorAll('[data-acct]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.acct === acctMode);
+      b.setAttribute('aria-selected', b.dataset.acct === acctMode);
+    });
+    $('acct-submit').textContent = up ? 'Create account' : 'Sign in';
+    $('acct-pass').setAttribute('autocomplete', up ? 'new-password' : 'current-password');
+    $('acct-help').textContent = up
+      ? 'Keep your name, streak, badges and scores on any device. Everything you have now comes with you.'
+      : 'Sign in to bring your name and progress to this device.';
+  }
+  function authMessage(err) {
+    const m = (err && (err.message || err.msg)) || '';
+    if (/already (been )?registered|already exists|email_exists/i.test(m)) return 'That email already has an account. Tap "Sign in" instead.';
+    if (/invalid login|invalid_grant|invalid_credentials/i.test(m)) return 'Wrong email or password.';
+    if (/password/i.test(m) && /(6|short|weak|characters)/i.test(m)) return 'Use a password with at least 6 characters.';
+    if (/email/i.test(m) && /(invalid|valid|format)/i.test(m)) return 'Check the email address.';
+    if (/rate|too many|security purposes/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+    if (/confirm/i.test(m)) return m;
+    return m || "Couldn't connect. Check your connection and try again.";
+  }
+  async function submitAccount(e) {
+    e.preventDefault();
+    const email = $('acct-email').value.trim(), password = $('acct-pass').value;
+    const btn = $('acct-submit');
+    btn.disabled = true;
+    $('acct-error').textContent = '';
+    try {
+      await initOnline();
+      const auth = online.sb.auth;
+      if (acctMode === 'signup') {
+        if (!online.me) {
+          // A leaderboard name comes first, so the account has somewhere to keep progress.
+          $('modal-account').hidden = true;
+          const named = await askName();
+          $('modal-account').hidden = false;
+          if (!named) return;
+        }
+        let r = await auth.updateUser({ email });
+        if (r.error) throw r.error;
+        r = await auth.updateUser({ password });
+        if (r.error) throw r.error;
+        await refreshAccount();
+        if (!account) throw new Error('The account needs email confirmation. In Supabase, switch "Confirm email" off.');
+        call('save_progress', { p_progress: progressSnapshot() }).catch(() => {});
+        toast('Account created. Your progress is saved.', 2600);
+      } else {
+        const { error } = await auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        online.me = await call('get_me');
+        await refreshAccount();
+        if (online.me && online.me.progress) mergeProgress(online.me.progress);
+        if (online.me) call('save_progress', { p_progress: progressSnapshot() }).catch(() => {});
+        renderNameSetting();
+        toast(online.me ? `Welcome back, ${online.me.name}!` : 'Signed in', 2600);
+      }
+      $('modal-account').hidden = true;
+      $('acct-pass').value = '';
+      if (!(view === 'run' && run.status === 'playing')) render();
+    } catch (err) {
+      $('acct-error').textContent = authMessage(err);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  async function signOut() {
+    try { await initOnline(); await online.sb.auth.signOut(); } catch { /* signed out locally anyway */ }
+    try { localStorage.removeItem('tenfold-auth'); } catch { /* ignore */ }
+    online.ready = null;
+    online.me = null;
+    account = null;
+    renderNameSetting();
+    renderAccount();
+    toast('Signed out');
+    initOnline().catch(() => {});
+  }
+
   // ---------- Leaderboard name ----------
   let nameResolve = null;
   function askName() {
@@ -1122,6 +1264,7 @@
       online.me = await call('set_player_name', { p_name: $('name-input').value });
       renderNameSetting();
       toast(`You're on the board as ${online.me.name}`);
+      syncProgress();
       closeName(true);
     } catch (err) {
       $('name-error').textContent = err instanceof AppError ? err.message : "Couldn't save. Check your connection.";
@@ -1203,6 +1346,7 @@
     renderPremium();
     hideModals();
     toast(role === 'owner' ? '👑 Owner mode: Unlimited is on' : '∞ Unlimited unlocked. Enjoy!', 2600);
+    syncProgress();
     sfx('badge');
     if (view !== 'run' || run.status !== 'playing') render();
     return true;
@@ -1224,6 +1368,12 @@
   $('btn-help').addEventListener('click', () => { hideModals(); $('modal-help').hidden = false; });
   $('name-form').addEventListener('submit', saveName);
   $('name-cancel').addEventListener('click', () => closeName(false));
+  $('btn-account').addEventListener('click', () => (account ? signOut() : openAccount('signup')));
+  document.querySelector('.acct-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-acct]');
+    if (b) { acctMode = b.dataset.acct; $('acct-error').textContent = ''; renderAcctMode(); }
+  });
+  $('acct-form').addEventListener('submit', submitAccount);
   $('btn-name-change').addEventListener('click', async () => { hideModals(); try { await initOnline(); } catch { /* askName shows errors */ } askName(); });
   $('btn-settings').addEventListener('click', () => ($('modal-settings').hidden = false));
   ['sound', 'haptics', 'light'].forEach((k) => $('set-' + k).addEventListener('change', (e) => {
@@ -1251,12 +1401,18 @@
   renderPremium();
   renderReports();
   // A link ending in #<code> unlocks Unlimited on this device, then the code is cleared from the address.
-  if (location.hash.length > 1) {
+  // Also when the link is opened in a tab where the game is already running (only the #part changes).
+  function redeemFromHash() {
+    if (location.hash.length <= 1) return;
     const code = decodeURIComponent(location.hash.slice(1));
+    if (!/^(OWNER|PLAY|FRIEND)-/i.test(code)) return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
-    if (/^(OWNER|PLAY|FRIEND)-/i.test(code) && !isPremium()) redeem(code);
+    if (!isPremium() || (/^OWNER-/i.test(code) && state.premium.role !== 'owner')) redeem(code);
   }
+  redeemFromHash();
+  window.addEventListener('hashchange', redeemFromHash);
   renderNameSetting();
+  renderAccount();
   // Pick an unfinished Unlimited round back up after a reload.
   const ex = state.extra;
   if (ex && ex.status === 'playing' && ex.day === today && (isPremium() || ex.trial) && state.run.status !== 'playing') run = ex;
