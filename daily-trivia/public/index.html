@@ -113,6 +113,10 @@
         <div><b>Leaderboard name</b><span id="name-current">Not set yet</span></div>
         <button class="small-btn" id="btn-name-change">Change</button>
       </div>
+      <label class="setting" for="set-music">
+        <div><b>Music</b><span>An EDM soundtrack that builds with your combo</span></div>
+        <input type="checkbox" id="set-music" />
+      </label>
       <label class="setting" for="set-sound">
         <div><b>Sound effects</b><span>Ticks, chimes and buzzers</span></div>
         <input type="checkbox" id="set-sound" />
@@ -196,6 +200,7 @@
   </div>
 
   <!-- Deferred so the page paints straight away while the question bank downloads. -->
+  <script src="boot.js" defer></script>
   <script src="config.js" defer></script>
   <script src="questions.js" defer></script>
   <script src="app.js" defer></script>

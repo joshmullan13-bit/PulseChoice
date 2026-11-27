@@ -117,7 +117,7 @@
 
   // ---------- Persistence ----------
   const defaults = () => ({
-    settings: { sound: true, haptics: true, light: false },
+    settings: { sound: true, haptics: true, light: false, music: true },
     stats: {
       played: 0, total: 0, best: 0, cur: 0, max: 0, xp: 0, shields: 0, lastPlayedDay: null, checkedDay: null, history: [],
       rounds: 0, bestQuick: 0, bestSurvival: 0, answered: 0, right: 0, flagsRight: 0,
@@ -261,6 +261,107 @@
       }
     } catch { /* audio unavailable */ }
   }
+  // ---------- Music: an EDM loop generated live in the browser ----------
+  // Four-on-the-floor kick, offbeat bass, claps, hats, chord stabs and an arpeggio at 124 BPM, all made
+  // with Web Audio oscillators and noise: no files to download. A filter opens up as the combo grows.
+  const Music = (() => {
+    const BPM = 124, STEP = 60 / BPM / 4; // one sixteenth note
+    const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am  F  C  G
+    const ROOTS = [33, 29, 36, 31];
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    let ctx = null, out = null, filt = null, noise = null, timer = null, next = 0, step = 0, playing = false, energy = 0.4;
+
+    function setup() {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      ctx = ac;
+      out = ctx.createGain();
+      out.gain.value = 0;
+      out.connect(ctx.destination);
+      filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.Q.value = 6;
+      filt.frequency.value = 900;
+      filt.connect(out);
+      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    function env(node, t, peak, len) {
+      node.gain.setValueAtTime(0.0001, t);
+      node.gain.exponentialRampToValueAtTime(peak, t + 0.005);
+      node.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    }
+    function kick(t) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+      env(g, t, 0.9, 0.32);
+      o.connect(g).connect(out);
+      o.start(t); o.stop(t + 0.35);
+    }
+    function hiss(t, type, freq, peak, len) {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noise;
+      f.type = type; f.frequency.value = freq;
+      env(g, t, peak, len);
+      s.connect(f).connect(g).connect(out);
+      s.start(t, Math.random() * 0.5); s.stop(t + len + 0.02);
+    }
+    function synth(t, midi, wave, peak, len, dest, detune) {
+      const g = ctx.createGain();
+      env(g, t, peak, len);
+      g.connect(dest);
+      for (const dt of detune) {
+        const o = ctx.createOscillator();
+        o.type = wave; o.frequency.value = hz(midi); o.detune.value = dt;
+        o.connect(g); o.start(t); o.stop(t + len + 0.02);
+      }
+    }
+    function play(s, t) {
+      const bar = Math.floor(s / 16) % 4, i = s % 16, chord = CHORDS[bar];
+      if (i % 4 === 0) kick(t);
+      if (i % 4 === 2) { hiss(t, 'highpass', 8000, 0.12, 0.05); synth(t, ROOTS[bar], 'sawtooth', 0.22, STEP * 1.6, filt, [0, 7]); }
+      if (i === 4 || i === 12) hiss(t, 'bandpass', 1600, 0.35, 0.14);
+      if (energy > 0.55 && i % 2 === 1) hiss(t, 'highpass', 9000, 0.04, 0.03);
+      if (i === 6 || i === 14) for (const n of chord) synth(t, n + 12, 'sawtooth', 0.05, 0.22, filt, [-9, 9]);
+      if (energy > 0.45) synth(t, chord[i % 3] + 24, 'triangle', 0.045, STEP * 0.9, filt, [0]);
+    }
+    function tick() {
+      while (next < ctx.currentTime + 0.15) { play(step, next); next += STEP; step++; }
+    }
+    return {
+      start() {
+        if (playing) return;
+        try {
+          if (!ctx) setup();
+          if (ctx.state === 'suspended') ctx.resume();
+          playing = true;
+          next = ctx.currentTime + 0.06;
+          out.gain.cancelScheduledValues(ctx.currentTime);
+          out.gain.setTargetAtTime(0.22, ctx.currentTime, 0.6);
+          this.energy(energy);
+          timer = setInterval(tick, 25);
+        } catch { playing = false; }
+      },
+      stop() {
+        if (!playing) return;
+        playing = false;
+        out.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+        setTimeout(() => { if (!playing) clearInterval(timer); }, 900);
+      },
+      // 0 = calm (filtered, no arpeggio) ... 1 = full drop.
+      energy(e) {
+        energy = Math.max(0, Math.min(1, e));
+        if (filt) filt.frequency.setTargetAtTime(500 + energy * energy * 7000, ctx.currentTime, 0.4);
+      },
+      get playing() { return playing; },
+    };
+  })();
+  const musicOn = () => state.settings.music && !document.hidden;
+  // Browsers only allow sound after a tap, so the music starts on the first one.
+  document.addEventListener('pointerdown', () => { if (musicOn()) Music.start(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Music.stop(); else if (musicOn() && ac) Music.start(); });
+
   function buzz(p) { if (state.settings.haptics && navigator.vibrate) try { navigator.vibrate(p); } catch { /* ignore */ } }
   function toast(msg, ms = 1500) {
     const el = document.createElement('div');
@@ -344,6 +445,7 @@
   }
 
   function renderIntro() {
+    Music.energy(0.35);
     const st = state.stats;
     const cats = [...new Set(run.ids.map((id) => BANK.cats[ROWS[id][0]]))];
     const avg = st.played ? st.total / st.played : 0;
@@ -385,6 +487,7 @@
   const isFinal = (r) => r.mode !== 'survival' && r.i === r.ids.length - 1;
 
   function renderQuestion() {
+    Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
     const nextMult = comboMult(run.combo + 1);
     const maxPts = Math.round(TIER_PTS[q.tier] * 1.5 * nextMult * (c.doubled ? 2 : 1));
@@ -669,6 +772,7 @@
   function rankFor(score) { let name = RANKS[0][1]; for (const [min, n] of RANKS) if (score >= min) name = n; return name; }
 
   function renderDone(fresh) {
+    Music.energy(0.7);
     const st = state.stats, r = run, daily = r.mode === 'daily', survival = r.mode === 'survival';
     const correct = r.answers.filter((a) => a.ok).length;
     const avg = st.played ? st.total / st.played : 0;
@@ -892,13 +996,13 @@
     if (!ONLINE) return Promise.reject(new Error('offline'));
     if (!online.ready) {
       online.ready = (async () => {
-        if (!window.supabase) await loadScript(CFG.supabaseJs);
+        if (!window.supabase) await withTimeout(loadScript(CFG.supabaseJs), 12000);
         online.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
           auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tenfold-auth' },
         });
-        const { data } = await online.sb.auth.getSession();
+        const { data } = await withTimeout(online.sb.auth.getSession(), 10000);
         if (!data.session) {
-          const { error } = await online.sb.auth.signInAnonymously();
+          const { error } = await withTimeout(online.sb.auth.signInAnonymously(), 12000);
           if (error) throw error;
         }
         online.me = await call('get_me');
@@ -911,11 +1015,15 @@
     return online.ready;
   }
   // Call a database function. Network failures are retried; errors from the server itself are not.
+  // A request that takes too long counts as a dropped connection, so the screen never freezes.
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('Connection timed out')), ms))]);
+  }
   async function call(fn, args = {}) {
     let last;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const { data, error } = await online.sb.rpc(fn, args);
+        const { data, error } = await withTimeout(online.sb.rpc(fn, args), 12000);
         if (!error) return data;
         if (/^(PGRST\d+|[0-9A-Z]{5})$/.test(error.code || '')) throw new AppError(error.message);
         last = error;
@@ -1361,6 +1469,7 @@
     $('set-sound').checked = state.settings.sound;
     $('set-haptics').checked = state.settings.haptics;
     $('set-light').checked = state.settings.light;
+    $('set-music').checked = state.settings.music;
   }
 
   // ---------- Unlimited: paywall and unlock codes ----------
@@ -1420,6 +1529,10 @@
   $('acct-form').addEventListener('submit', submitAccount);
   $('btn-name-change').addEventListener('click', async () => { hideModals(); try { await initOnline(); } catch { /* askName shows errors */ } askName(); });
   $('btn-settings').addEventListener('click', () => ($('modal-settings').hidden = false));
+  $('set-music').addEventListener('change', (e) => {
+    state.settings.music = e.target.checked; save();
+    if (e.target.checked) Music.start(); else Music.stop();
+  });
   ['sound', 'haptics', 'light'].forEach((k) => $('set-' + k).addEventListener('change', (e) => {
     state.settings[k] = e.target.checked; save(); applySettings();
   }));
