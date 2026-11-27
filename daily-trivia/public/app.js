@@ -428,6 +428,21 @@
   function render() {
     cancelAnimationFrame(raf);
     renderHeader();
+    try {
+      return renderView();
+    } catch (e) {
+      // A saved round that can't be shown must never leave the player stuck: drop it and go home.
+      if (window.console) console.error(e);
+      if (run !== state.run) state.extra = null;
+      else if (run.status === 'playing' && !run.online) state.run = Object.assign(newRun('daily', run.ids), { status: 'intro' });
+      run = state.run;
+      view = 'run';
+      save();
+      toast("That round couldn't be resumed, so it was closed.", 2600);
+      return renderView();
+    }
+  }
+  function renderView() {
     if (view === 'hub') return renderHub();
     if (view === 'cats') return renderCats();
     if (view === 'board') return renderBoard();
@@ -435,6 +450,15 @@
     if (run.status === 'intro') return renderIntro();
     if (run.status === 'done') return renderDone(false);
     if (run.phase === 'wager') return renderWager();
+    // Saved between questions (the app was closed while an answer was being revealed): carry on.
+    if (!run.cur) {
+      if (run.online) {
+        screen.innerHTML = '<section class="hub"><div class="eyebrow">Reconnecting</div><h2 class="hub-title">Back to your round…</h2></section>';
+        call('daily_state', { p_day: today }).then(applyState).catch(onlineError);
+        return;
+      }
+      return beginQuestion();
+    }
     return renderQuestion();
   }
   function go(newView, newRun) {
