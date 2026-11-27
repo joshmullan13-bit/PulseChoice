@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>Glint Daily</title>
+  <meta name="description" content="One word a day. Six guesses. Keep your streak alive." />
+  <meta name="theme-color" content="#0f1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Glint" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <button class="icon-btn" id="btn-help" aria-label="How to play">?</button>
+      <div class="brand">
+        <h1>Glint</h1>
+        <span class="puzzle-no" id="puzzle-no">#1</span>
+      </div>
+      <div class="top-right">
+        <button class="streak-pill" id="btn-stats" aria-label="Stats">
+          <span class="flame">🔥</span><span id="streak-count">0</span>
+        </button>
+        <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+
+    <div class="level-bar" id="level-bar" title="Your level">
+      <span class="lvl-name" id="lvl-name">Lv 1 · Spark</span>
+      <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+      <span class="xp-text" id="xp-text">0 / 100 XP</span>
+    </div>
+
+    <main class="board-wrap">
+      <div id="board" class="board" aria-live="polite"></div>
+    </main>
+
+    <div class="actions">
+      <button class="hint-btn" id="btn-hint">💡 Hint <small>(−25% XP)</small></button>
+    </div>
+
+    <div id="keyboard" class="keyboard"></div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+  <canvas id="confetti" class="confetti"></canvas>
+
+  <!-- Stats / result -->
+  <div class="modal" id="modal-stats" hidden>
+    <div class="sheet">
+      <button class="close" data-close>&times;</button>
+      <div id="result-banner" class="result-banner" hidden></div>
+      <h2>Your stats</h2>
+      <div class="stat-row">
+        <div><b id="s-played">0</b><span>Played</span></div>
+        <div><b id="s-win">0</b><span>Win %</span></div>
+        <div><b id="s-cur">0</b><span>Streak</span></div>
+        <div><b id="s-max">0</b><span>Best</span></div>
+      </div>
+      <div class="shield-row" id="shield-row"></div>
+      <h3>Guess distribution</h3>
+      <div id="dist" class="dist"></div>
+      <div class="next-row" id="next-row" hidden>
+        <div class="next">
+          <span>Next word in</span>
+          <b id="countdown">--:--:--</b>
+        </div>
+        <button class="share-btn" id="btn-share">Share ↗</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help -->
+  <div class="modal" id="modal-help" hidden>
+    <div class="sheet">
+      <button class="close" data-close>&times;</button>
+      <h2>How to play</h2>
+      <p>Find the hidden <b>5-letter word</b> in <b>6 tries</b>. One new word every day at midnight.</p>
+      <div class="ex-row"><span class="tile correct">G</span><span class="tile">L</span><span class="tile">O</span><span class="tile">W</span><span class="tile">S</span></div>
+      <p><b>G</b> is in the word and in the right spot.</p>
+      <div class="ex-row"><span class="tile">P</span><span class="tile present">I</span><span class="tile">L</span><span class="tile">O</span><span class="tile">T</span></div>
+      <p><b>I</b> is in the word but in the wrong spot.</p>
+      <div class="ex-row"><span class="tile">V</span><span class="tile">A</span><span class="tile">G</span><span class="tile absent">U</span><span class="tile">E</span></div>
+      <p><b>U</b> is not in the word.</p>
+      <h3>Earn XP, level up</h3>
+      <p>Solve faster for more XP. Your streak adds up to <b>+100%</b> bonus. A hint costs 25% of today's XP.</p>
+      <h3>Streak shields 🛡️</h3>
+      <p>Every 7-day streak earns a shield (max 2). Miss a day and a shield saves your streak automatically.</p>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="modal" id="modal-settings" hidden>
+    <div class="sheet">
+      <button class="close" data-close>&times;</button>
+      <h2>Settings</h2>
+      <label class="setting">
+        <div><b>Hard mode</b><span>Revealed hints must be used in later guesses</span></div>
+        <input type="checkbox" id="set-hard" />
+      </label>
+      <label class="setting">
+        <div><b>High contrast</b><span>Colour-blind friendly tiles</span></div>
+        <input type="checkbox" id="set-contrast" />
+      </label>
+      <label class="setting">
+        <div><b>Light theme</b><span>Easier on the eyes in daylight</span></div>
+        <input type="checkbox" id="set-light" />
+      </label>
+      <label class="setting">
+        <div><b>Vibration</b><span>Haptic taps on supported phones</span></div>
+        <input type="checkbox" id="set-haptics" checked />
+      </label>
+      <p class="fine">Tip: add Glint to your home screen (Share → Add to Home Screen) to play it like an app.</p>
+    </div>
+  </div>
+
+  <script src="words.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
