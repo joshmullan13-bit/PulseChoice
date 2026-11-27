@@ -1,6 +1,6 @@
 // Offline support for the game itself: serve the app from cache and refresh it in the background.
 // Only this site's own files are cached; leaderboard calls always go to the network.
-const CACHE = 'tenfold-v4';
+const CACHE = 'tenfold-v5';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'questions.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

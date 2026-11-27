@@ -4,7 +4,7 @@
   // ---------- Settings (edit config.js, not this file) ----------
   const CFG = Object.assign({
     supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '$2.99/month', shareUrl: '',
-    supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',
+    supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js',
   }, window.TENFOLD_CONFIG || {});
   const PAYMENT_LINK = CFG.paymentLink;
   const PRICE = CFG.price;
