@@ -702,7 +702,7 @@
         </div>
         <p class="compare">${compare} ${st.cur > 1 && daily ? `🔥 ${st.cur}-day streak.` : ''}</p>
         ${daily ? `<div class="rank-card" id="rank-card">${r.online ? '<span class="fine">Checking today\'s ranking…</span>'
-          : `<span class="fine">${ONLINE ? 'This round was played offline, so it isn\'t on the leaderboard.' : 'Online rankings arrive when TenFold goes live on the web.'}</span>`}</div>` : ''}
+          : `<span class="fine">${ONLINE ? 'This round was played offline, so it isn\'t on the leaderboard.' : 'Online rankings arrive when TenFold.io goes live on the web.'}</span>`}</div>` : ''}
         ${daily ? '' : keepPlaying}
         <div class="next-row">
           <div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>
@@ -824,10 +824,10 @@
     const r = run, correct = r.answers.filter((a) => a.ok).length;
     const grid = r.answers.map((a) => (a.ok ? (a.left >= TIME / 2 ? '⚡' : '🟩') : a.k === -1 ? '⬛' : '🟥')).join('');
     let head;
-    if (r.mode === 'daily') head = `TenFold #${today + 1}: ${fmt(r.score)} pts (${correct}/10)`;
-    else if (r.mode === 'survival') head = `TenFold Survival: ${correct} right, ${fmt(r.score)} pts`;
-    else if (r.mode === 'category') head = `TenFold ${r.catName}: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
-    else head = `TenFold Quick Ten: ${fmt(r.score)} pts (${correct}/10)`;
+    if (r.mode === 'daily') head = `TenFold.io #${today + 1}: ${fmt(r.score)} pts (${correct}/10)`;
+    else if (r.mode === 'survival') head = `TenFold.io Survival: ${correct} right, ${fmt(r.score)} pts`;
+    else if (r.mode === 'category') head = `TenFold.io ${r.catName}: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
+    else head = `TenFold.io Quick Ten: ${fmt(r.score)} pts (${correct}/10)`;
     const extra = [r.mode === 'daily' && state.stats.cur > 1 ? `🔥${state.stats.cur}` : '', r.bestCombo >= 3 ? `combo ${r.bestCombo}` : ''].filter(Boolean).join(' · ');
     return `${head}\n${grid}${extra ? '\n' + extra : ''}${SHARE_URL ? '\n' + SHARE_URL : ''}`;
   }
@@ -1060,7 +1060,7 @@
           `<button role="tab" aria-selected="${k === boardTab}" class="tab ${k === boardTab ? 'on' : ''}" data-tab="${k}">${label}</button>`).join('')}</div>
         <div class="board-body" id="board-body">${ONLINE
           ? '<p class="fine">Loading the rankings…</p>'
-          : '<p class="lede">Online rankings start when TenFold goes live on the web. In this preview, your scores stay on your device.</p>'}</div>
+          : '<p class="lede">Online rankings start when TenFold.io goes live on the web. In this preview, your scores stay on your device.</p>'}</div>
         <button class="ghost" id="btn-back">Back</button>
       </section>`;
     screen.querySelector('.tabs').addEventListener('click', (e) => {

@@ -1,4 +1,4 @@
-# TenFold: the daily trivia challenge
+# TenFold.io: the daily trivia challenge
 
 Ten general-knowledge questions a day, the same ten for everyone, one attempt, with online rankings.
 To put it live at tenfold.io, follow **[GO-LIVE.md](GO-LIVE.md)**.

@@ -1,6 +1,6 @@
 {
-  "name": "TenFold – the daily trivia challenge",
-  "short_name": "TenFold",
+  "name": "TenFold.io – the daily trivia challenge",
+  "short_name": "TenFold.io",
   "description": "Ten general-knowledge questions a day. Climb the daily leaderboard.",
   "start_url": "./",
   "display": "standalone",
