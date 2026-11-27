@@ -57,6 +57,10 @@
       <h3>Last 7 days</h3>
       <div class="week" id="week"></div>
       <p class="fine" id="max-streak"></p>
+      <h3>All modes</h3>
+      <div class="stat-row small" id="u-stats"></div>
+      <h3>Badges <span class="badge-count" id="badge-count"></span></h3>
+      <div class="badge-grid" id="badge-grid"></div>
     </div>
   </div>
 
@@ -71,8 +75,13 @@
         <li><b>🎲 The final wager.</b> Before question 10 you see its category and choose how much of your score to bet on it.</li>
         <li><b>🛟 Three lifelines, once each per day:</b> 50:50 removes two wrong answers, Freeze stops the clock, Double makes the question worth twice as much (or costs you its value if you miss).</li>
         <li><b>🛡️ Streak shields.</b> Play 7 days in a row to earn a shield (you can hold 2). If you miss a day, a shield keeps your streak alive.</li>
+        <li><b>🏅 Badges and levels.</b> Every round earns XP. Unlock 20 badges for streaks, combos, perfect rounds and more.</li>
+        <li><b>∞ Unlimited modes.</b> Quick Ten, Survival (three lives, harder and harder) and Pick a topic. Your first Quick Ten is free.</li>
       </ul>
       <p class="fine">The clock keeps running if you leave the app, so no looking things up!</p>
+      <p class="fine credits">Many questions come from <a href="https://github.com/uberspot/OpenTriviaQA" target="_blank" rel="noopener">OpenTriviaQA</a>
+        (CC BY-SA 4.0), adapted and filtered. Country facts use <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
+        Spotted a wrong answer? Use "Report a problem" in the answer review.</p>
     </div>
   </div>
 
@@ -92,6 +101,10 @@
         <div><b>Light theme</b><span>For playing in daylight</span></div>
         <input type="checkbox" id="set-light" />
       </label>
+      <div class="setting">
+        <div><b>Reported questions</b><span id="report-count">None yet</span></div>
+        <button class="small-btn" id="btn-copy-reports" hidden>Copy list</button>
+      </div>
       <div class="premium-box">
         <b>Tenfold Unlimited</b>
         <span id="premium-status">Free plan</span>
@@ -113,9 +126,9 @@
       <h2>Why stop at ten?</h2>
       <ul class="perks">
         <li><b>∞</b><span>Play as many rounds as you like, any time of day</span></li>
-        <li><b>⚡</b><span>Fresh random questions every round, never the same ten twice in a row</span></li>
-        <li><b>⬆️</b><span>Earn extra XP and level up faster</span></li>
-        <li><b>🏆</b><span>Chase a separate Unlimited high score</span></li>
+        <li><b>❤️</b><span>Survival mode: three lives, and it gets harder the longer you last</span></li>
+        <li><b>🎯</b><span>Pick a topic: flags, capitals, movies, science and more</span></li>
+        <li><b>📚</b><span><span id="pay-count">13,000+</span> questions, and you won't see repeats until you've played them all</span></li>
       </ul>
       <p class="fine">Your daily ten, streak and stats stay free forever.</p>
       <a class="go pay-btn" id="btn-subscribe" href="#" target="_blank" rel="noopener">Subscribe · <span id="pay-price">$2.99/month</span></a>
