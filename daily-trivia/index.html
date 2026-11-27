@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>Tenfold Daily</title>
+  <meta name="description" content="Ten general-knowledge questions a day. Answer fast, build combos, wager it all on the last one." />
+  <meta name="theme-color" content="#0e1118" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tenfold" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <button class="icon-btn" id="btn-help" aria-label="How to play">?</button>
+      <div class="brand">
+        <h1>Tenfold</h1>
+        <span class="day-no" id="day-no">#1</span>
+      </div>
+      <div class="top-right">
+        <button class="streak-pill" id="btn-stats" aria-label="Your stats">
+          <span class="flame">🔥</span><span id="streak-count">0</span>
+        </button>
+        <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+    <div class="level-bar">
+      <span class="lvl-name" id="lvl-name">Lv 1 · Rookie</span>
+      <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+      <span class="xp-text" id="xp-text">0 / 150 XP</span>
+    </div>
+    <main id="screen" class="screen"></main>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+  <canvas id="confetti" class="confetti"></canvas>
+
+  <div class="modal" id="modal-stats" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Your stats</h2>
+      <div class="stat-row">
+        <div><b id="s-played">0</b><span>Played</span></div>
+        <div><b id="s-avg">0</b><span>Average</span></div>
+        <div><b id="s-best">0</b><span>Best</span></div>
+        <div><b id="s-cur">0</b><span>Streak</span></div>
+      </div>
+      <p class="shield-row" id="shield-row"></p>
+      <h3>Last 7 days</h3>
+      <div class="week" id="week"></div>
+      <p class="fine" id="max-streak"></p>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-help" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>How to play</h2>
+      <p>Every day you get <b>ten general-knowledge questions</b>, the same ten as everyone else. They start easy and get harder. You only get one go.</p>
+      <ul class="rules">
+        <li><b>⏱ 20 seconds a question.</b> The faster you answer, the more points you get, up to +50%.</li>
+        <li><b>🔥 Combos.</b> Chain right answers to multiply your points: ×1.2, ×1.5, ×2, then ×2.5. One wrong answer resets it.</li>
+        <li><b>🎲 The final wager.</b> Before question 10 you see its category and choose how much of your score to bet on it.</li>
+        <li><b>🛟 Three lifelines, once each per day:</b> 50:50 removes two wrong answers, Freeze stops the clock, Double makes the question worth twice as much (or costs you its value if you miss).</li>
+        <li><b>🛡️ Streak shields.</b> Play 7 days in a row to earn a shield (you can hold 2). If you miss a day, a shield keeps your streak alive.</li>
+      </ul>
+      <p class="fine">The clock keeps running if you leave the app, so no looking things up!</p>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-settings" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Settings</h2>
+      <label class="setting" for="set-sound">
+        <div><b>Sound effects</b><span>Ticks, chimes and buzzers</span></div>
+        <input type="checkbox" id="set-sound" />
+      </label>
+      <label class="setting" for="set-haptics">
+        <div><b>Vibration</b><span>Haptic feedback on supported phones</span></div>
+        <input type="checkbox" id="set-haptics" />
+      </label>
+      <label class="setting" for="set-light">
+        <div><b>Light theme</b><span>For playing in daylight</span></div>
+        <input type="checkbox" id="set-light" />
+      </label>
+      <p class="fine">Tip: add Tenfold to your home screen to play it like an app.</p>
+    </div>
+  </div>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
