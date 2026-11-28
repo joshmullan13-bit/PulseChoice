@@ -46,10 +46,10 @@ If the server can't be reached, players can play the daily offline; that round i
 
 ## Game modes
 - **Daily ten** (free): the same ten questions for everyone, one attempt a day, easy to hard.
-- **Unlimited** ($2.99/month, first Quick Ten free):
+- **Unlimited** ($3.99/month, first Quick Ten free):
   - **Quick Ten**: ten fresh questions with the final wager.
   - **Survival**: keep answering until you lose three lives; easy for 5, medium until 15, then hard. Free players get
-    one free run a day, and surviving 15 questions wins 24 hours of Unlimited (subscribers win a streak shield).
+    one free run a day, and surviving 30 questions wins 24 hours of Unlimited (subscribers win a streak shield).
   - **Pick a topic**: ten questions from one of 23 categories (flags, capitals, movies, science, ...).
 - **Progress**: daily streak and shields, XP levels, 20 badges, personal bests per mode, accuracy.
 - Players can report a bad question from the answer review; it's hidden for them, and Settings can copy the list.
@@ -57,7 +57,7 @@ If the server can't be reached, players can play the daily offline; that round i
 ## Payments and unlock codes
 Settings live in `public/config.js` (`paymentLink`, `price`, `shareUrl`). Unlock-code hashes are `CODE_HASHES` at the top of `public/app.js`.
 
-- **Taking payments:** create a $2.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
+- **Taking payments:** create a $3.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
   Until then the Subscribe button says subscriptions aren't open yet.
 - **Unlocking:** Unlimited turns on with an unlock code, typed in Settings or opened as a link ending in `#<code>`.
   Only SHA-256 hashes of the codes are in the source. There is an owner code and a subscriber code; put the

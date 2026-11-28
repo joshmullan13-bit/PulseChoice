@@ -32,7 +32,7 @@ at it from your registrar. HTTPS is set up for you. `www.tenfoldonline.com` redi
 ## 4. Turn on sharing and payments
 In `public/config.js`:
 - `shareUrl: 'https://tenfoldonline.com'`, so shared results link back to the game.
-- `paymentLink`: your Stripe Payment Link for the $2.99/month subscription. In the Payment Link's
+- `paymentLink`: your Stripe Payment Link for the $3.99/month subscription. In the Payment Link's
   confirmation message, show subscribers the unlock code (see the README).
 
 Add your contact email where it says `[add your contact email here]` in `public/privacy.html` and `public/terms.html`.

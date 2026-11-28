@@ -3,7 +3,7 @@
 
   // ---------- Settings (edit config.js, not this file) ----------
   const CFG = Object.assign({
-    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '$2.99/month', shareUrl: '',
+    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '$3.99/month', shareUrl: '',
     supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js',
   }, window.TENFOLD_CONFIG || {});
   const PAYMENT_LINK = CFG.paymentLink;
@@ -163,7 +163,7 @@
   }
   // Unlimited: an owner/subscriber code, or a 24-hour free day won at the Survival table.
   const isPremium = () => !!state.premium && (!state.premium.until || state.premium.until > Date.now());
-  const FREE_DAY_TARGET = 15;
+  const FREE_DAY_TARGET = 30;
 
   let run = state.run;
   let view = 'run'; // 'run' | 'hub' | 'cats'
@@ -869,17 +869,19 @@
   function survivalMilestone() {
     const right = run.answers.filter((a) => a.ok).length;
     if (right === 5) hostSay('Five down. The questions get tougher from here.');
+    if (right === 15 && !run.wonFreeDay) hostSay('Fifteen! Halfway there. Now the hard ones.');
+    if (right === FREE_DAY_TARGET - 5 && !run.wonFreeDay) hostSay('Five more to go. Steady now.');
     if (right === FREE_DAY_TARGET && !run.wonFreeDay) {
       run.wonFreeDay = true;
       const sub = state.premium && !state.premium.until;
       if (sub) {
-        if (state.stats.shields < 2) { state.stats.shields++; toast('🛡️ 15 survived! You earned a streak shield', 3000); }
-        hostSay("Fifteen! That's a streak shield for you.");
+        if (state.stats.shields < 2) { state.stats.shields++; toast(`🛡️ ${FREE_DAY_TARGET} survived! You earned a streak shield`, 3000); }
+        hostSay("Thirty! That's a streak shield for you.");
       } else {
         state.premium = { role: 'freeday', until: Date.now() + 24 * 3600 * 1000 };
         renderPremium();
-        toast('🎉 15 survived! You won 24 hours of free Unlimited', 3500);
-        hostSay("Fifteen! You've just won a free day of Unlimited!");
+        toast(`🎉 ${FREE_DAY_TARGET} survived! You won 24 hours of free Unlimited`, 3500);
+        hostSay("Thirty! You've just won a free day of Unlimited!");
       }
       save();
       syncProgress();
