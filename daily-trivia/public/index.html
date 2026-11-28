@@ -28,7 +28,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TenFold","url":"https://tenfoldonline.com/","applicationCategory":"GameApplication","operatingSystem":"Any","description":"A daily general-knowledge trivia game with global leaderboards.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;600;700&family=Kalam:wght@700&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -40,11 +40,11 @@
         <span class="day-no" id="day-no">#1</span>
       </div>
       <div class="top-right">
-        <button class="icon-btn" id="btn-rankings" aria-label="Rankings">🏆</button>
+        <button class="icon-btn" id="btn-rankings" aria-label="Rankings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 5M17 6h3a3 3 0 0 1-3 5M12 14v4M8 21h8M9 18h6"/></svg></button>
         <button class="streak-pill" id="btn-stats" aria-label="Your stats">
-          <span class="flame">🔥</span><span id="streak-count">0</span>
+          <span class="flame"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8a7 7 0 0 0 7 7z"/></svg></span><span id="streak-count">0</span>
         </button>
-        <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙</button>
+        <button class="icon-btn" id="btn-settings" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
       </div>
     </header>
     <div class="level-bar">
@@ -86,7 +86,7 @@
       <h2>How to play</h2>
       <p>Every day you get <b>ten general-knowledge questions</b>, the same ten as everyone else. They start easy and get harder. You only get one go, and your score goes on <b>today's leaderboard</b>.</p>
       <ul class="rules">
-        <li><b>⏱ 20 seconds a question.</b> The faster you answer, the more points you get, up to +50%.</li>
+        <li><b>⏱ 20 seconds a question.</b> Tap a card to pick it up, tap again (or Lock in) to answer. The faster you answer, the more points, up to +50%.</li>
         <li><b>🔥 Combos.</b> Chain right answers to multiply your points: ×1.2, ×1.5, ×2, then ×2.5. One wrong answer resets it.</li>
         <li><b>💼 Mystery cases.</b> Before question 10 you pick one of four cases. They hide 25%, 50%, 75% and 100% of your score, which you win or lose on the last question.</li>
         <li><b>🛟 Three lifelines, once each per day:</b> 50:50 removes two wrong answers, Freeze stops the clock, Double makes the question worth twice as much (or costs you its value if you miss).</li>
@@ -94,11 +94,11 @@
         <li><b>🏆 Rankings.</b> See where you stand today, this week, all time, and on the streak board.</li>
         <li><b>🏅 Badges and levels.</b> Every round earns XP. Unlock 25 badges for streaks, combos, perfect rounds, duels and more.</li>
         <li><b>🎯 Daily missions.</b> Three new missions every day for bonus XP. Finish all three to earn a streak shield.</li>
-        <li><b>⚔️ Duels (free).</b> Play ten questions, send the link, and your friend plays the same ten. Higher score wins.</li>
-        <li><b>👥 Leagues (free).</b> Make a league for your group chat. Your daily scores fill a weekly table, and last week's winner wears the 👑.</li>
-        <li><b>🍺 Pub Quiz Night (free).</b> Every Friday, 8pm to 10pm UK time: fifteen questions, one go, live leaderboard.</li>
-        <li><b>🎄 Advent quiz (free).</b> 1 to 24 December: a new door every day with five Christmas questions.</li>
-        <li><b>∞ Unlimited modes.</b> Quick Ten, Survival (three lives, harder and harder) and Pick a topic. Your first Quick Ten is free.</li>
+        <li><b>⚔️ Duels (Unlimited).</b> Play ten questions, send the link, and your friend plays the same ten. Higher score wins.</li>
+        <li><b>👥 Leagues (Unlimited).</b> Make a league for your group chat. Your daily scores fill a weekly table, and last week's winner wears the 👑.</li>
+        <li><b>🍺 Pub Quiz Night (Unlimited).</b> Every Friday, 8pm to 10pm UK time: fifteen questions, one go, live leaderboard.</li>
+        <li><b>🎄 Advent quiz (Unlimited).</b> 1 to 24 December: a new door every day with five Christmas questions.</li>
+        <li><b>Unlimited (£3.99 a month).</b> Quick Ten, Survival, Pick a topic, Type It, Rare Answers, List Rush, Clue Word, duels, leagues, Pub Quiz Night and the advent quiz.</li>
       </ul>
       <p class="fine">The clock keeps running if you leave the app, so no looking things up!</p>
       <p class="fine credits">Many questions come from <a href="https://github.com/uberspot/OpenTriviaQA" target="_blank" rel="noopener">OpenTriviaQA</a>
@@ -207,6 +207,7 @@
       <button class="close" data-close aria-label="Close">&times;</button>
       <div class="eyebrow">TenFold Unlimited</div>
       <h2>Why stop at ten?</h2>
+      <p class="lede" id="pay-reason"></p>
       <ul class="perks">
         <li><b>∞</b><span>Play as many rounds as you like, any time of day</span></li>
         <li><b>❤️</b><span>Survival mode: three lives, and it gets harder the longer you last</span></li>
@@ -226,8 +227,12 @@
   <script src="config.js" defer></script>
   <script src="daily.js" defer></script>
   <script src="host-lines.js" defer></script>
+  <script src="icons.js" defer></script>
   <link rel="prefetch" href="questions.js" as="script" />
   <script src="app.js" defer></script>
+  <script src="lists.js" defer></script>
+  <script src="words.js" defer></script>
+  <script src="modes.js" defer></script>
   <!-- The 3D table and host. Optional: without WebGL the game stays 2D. -->
   <script type="module" src="stage.js"></script>
 </body>

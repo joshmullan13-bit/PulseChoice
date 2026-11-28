@@ -9,7 +9,14 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
   to every answer. Built with Three.js (`public/stage.js`); if WebGL or the library isn't available the game stays 2D.
 - **Mystery cases**: before question 10 you pick one of four cases hiding 25%, 50%, 75% or 100% of your score.
   Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
-- **Free social modes** (`supabase/09_social.sql`): 1v1 duels by link, friend leagues with a weekly table and a crown
+- **The card table** (3D): you walk on and sit down, the host holds the question up on a whiteboard, four answer cards are
+  dealt to you, and you pick one up to look at it before locking it in. Without WebGL the same game shows as normal buttons.
+- **Free plan = the daily ten.** Everything else needs Unlimited (£3.99/month), including the modes below.
+- **Unlimited modes**: Quick Ten, Survival, Pick a topic, **Type It** (no options; typos forgiven), **Rare Answers** (five open
+  questions a day; rarer right answers score more, counted across all players by `supabase/10_modes.sql`), **List Rush**
+  (name as many as you can in 60 seconds; lists in `public/lists.js`) and **Clue Word** (a five-letter answer to a trivia
+  clue in six tries; `public/words.js`). Code in `public/modes.js`.
+- **Social modes** (`supabase/09_social.sql`): 1v1 duels by link, friend leagues with a weekly table and a crown
   for last week's winner, "beat my score" links, a Christmas advent quiz (`public/advent.js`, 1 to 24 December) and
   Friday Pub Quiz Night (8pm to 10pm UK time, live leaderboard). Duel and event scores come from the player's device.
 - **Daily missions**, a picture share card for stories, calendar reminders, and a rude-name filter with player reports.
@@ -46,7 +53,7 @@ close that gap, at the cost of Unlimited losing those questions.
 If the server can't be reached, players can play the daily offline; that round isn't ranked.
 
 ### Tests
-- `tools/test/test_backend.js`: 82 checks of the database rules against a local PostgreSQL with
+- `tools/test/test_backend.js`: 87 checks of the database rules against a local PostgreSQL with
   `tools/test/supabase_shim.sql` (a stand-in for Supabase's auth schema and roles) and `supabase/*.sql` loaded.
 - `tools/test/fake_supabase.js`: a small stand-in for the Supabase API on top of that database, so the real app
   (with the real Supabase client library) can be played end to end in a browser.

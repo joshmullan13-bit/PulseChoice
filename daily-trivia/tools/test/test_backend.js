@@ -32,7 +32,7 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
 
 (async () => {
   await db.connect();
-  await db.query("delete from duels; delete from leagues; delete from event_scores; delete from daily_runs; delete from players; delete from auth.users;");
+  await db.query("delete from rare_picks; delete from duels; delete from leagues; delete from event_scores; delete from daily_runs; delete from players; delete from auth.users;");
   const A = await newUser(), B = await newUser();
   const day = (await db.query('select _tf_utc_day() d')).rows[0].d;
 
@@ -217,6 +217,17 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   ok((await as(A, 'select event_board($1,$2)', ['advent-2026-1', 10])).rows[0].name === 'Bob', 'one door has its own board');
   const open = (await db.query(`select _tf_event_open('advent-2026-1') a, _tf_event_open('advent-2026-24') b`)).rows[0];
   ok(open.a === (new Date() >= new Date('2026-12-01') && new Date() < new Date('2027-01-01')) && open.b === false, 'advent doors open on their day');
+
+  console.log('Rare Answers (10_modes.sql)');
+  let ra = await as(A, 'select rare_submit($1,$2,$3)', [day, 'planets', 'Mars']);
+  ok(ra.total === 1 && ra.count === 1, 'an answer is counted');
+  await as(B, 'select rare_submit($1,$2,$3)', [day, 'planets', 'mars']);
+  ra = await as(D, 'select rare_submit($1,$2,$3)', [day, 'planets', 'Neptune']);
+  ok(ra.total === 3 && ra.count === 1 && ra.top[0].answer === 'mars' && ra.top[0].count === 2, 'counts show how common each answer is');
+  ra = await as(A, 'select rare_submit($1,$2,$3)', [day, 'planets', 'Venus']);
+  ok(ra.total === 3 && ra.count === 0, "only a player's first answer counts");
+  await fails(as(A, 'select rare_submit($1,$2,$3)', [day - 5, 'planets', 'Mars']), /closed/, 'old days are closed');
+  await fails(as(A, 'select rare_submit($1,$2,$3)', [day, 'bad prompt!', 'Mars']), /valid/, 'bad prompts are refused');
 
   console.log(`\n${passed} checks passed`);
   await db.end();

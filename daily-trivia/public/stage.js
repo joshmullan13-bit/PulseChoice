@@ -224,6 +224,7 @@ function start() {
     clap: { L: [-0.85, 0.42, -0.9], R: [-0.85, 0.42, -0.9], lean: 0.02 },
     shrug: { L: [-0.25, 0.55, -1.7], R: [-0.25, 0.55, -1.7], lean: -0.02 },
     steeple: { L: [-0.5, 0.18, -1.55], R: [-0.5, 0.18, -1.55], lean: 0.12 },
+    holdboard: { L: [-0.62, 0.05, -0.95], R: [-0.62, 0.05, -0.95], lean: 0.1 },
   };
   const poseNow = { L: [...POSES.rest.L], R: [...POSES.rest.R], lean: 0 };
   let gestureName = 'rest', gestureUntil = 0, baseGesture = 'rest';
@@ -299,6 +300,231 @@ function start() {
     return new Promise((resolve) => tweens.push({ t0: performance.now() + delay, dur, step, resolve }));
   }
 
+  // ---------------------------------------------------------------- First person: the whiteboard, the cards and your hands
+  // During a question the camera sits at the table. The host holds up a whiteboard with the question,
+  // four answer cards are dealt to you, and your hands pick one up to look at before you lock it in.
+  const BOARD_W = 1.68, BOARD_H = 0.93;
+  const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 566;
+  const boardTex = new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = 4;
+  const board = new THREE.Group();
+  const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.35, metalness: 0 }));
+  const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.06, BOARD_H + 0.06, 0.03), new THREE.MeshStandardMaterial({ color: 0x23262f, metalness: 0.6, roughness: 0.35 }));
+  boardFrame.position.z = -0.017;
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W * 0.6, 0.025, 0.05), boardFrame.material); tray.position.set(0, -BOARD_H / 2 - 0.04, 0.02);
+  const pen = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.11, 4, 8), new THREE.MeshStandardMaterial({ color: 0x1d3f8f, roughness: 0.4 }));
+  pen.rotation.z = Math.PI / 2; pen.position.set(0.25, -BOARD_H / 2 - 0.02, 0.03);
+  board.add(boardFrame, boardFace, tray, pen);
+  board.position.set(0, 1.3, -0.78);
+  board.rotation.x = -0.16;
+  board.visible = false;
+  scene.add(board);
+
+  function wrapLines(g, text, maxW) {
+    const words = String(text).split(/\s+/), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? `${line} ${w}` : w;
+      if (g.measureText(t).width <= maxW || !line) line = t; else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function fitText(g, text, maxW, maxH, big, small, font, lineH = 1.12) {
+    for (let size = big; size >= small; size -= 4) {
+      g.font = font(size);
+      const lines = wrapLines(g, text, maxW);
+      if (lines.length * size * lineH <= maxH && lines.every((l) => g.measureText(l).width <= maxW)) return { size, lines };
+    }
+    g.font = font(small);
+    let size = small;
+    const lines = wrapLines(g, text, maxW);
+    const widest = Math.max(...lines.map((l) => g.measureText(l).width));
+    if (widest > maxW) { size = Math.floor(small * maxW / widest); g.font = font(size); }
+    return { size, lines };
+  }
+  const MARKER = (s) => `700 ${s}px Kalam, "Comic Sans MS", "Segoe Print", cursive`;
+  let boardInfo = null;
+  function drawBoard(info, mark) {
+    boardInfo = info;
+    const g = boardCanvas.getContext('2d'), W = boardCanvas.width, H = boardCanvas.height;
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#fbfaf6'); bg.addColorStop(1, '#eeebe3');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // Faint smudges of old marker, like a real whiteboard.
+    g.globalAlpha = 0.05; g.fillStyle = '#4b5bd6';
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(120 + i * 160, 560 - (i % 3) * 30, 90, 16, 0.1, 0, Math.PI * 2); g.fill(); }
+    g.globalAlpha = 1;
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.fillStyle = '#c0392b'; g.font = MARKER(38);
+    g.fillText(info.meta || '', 48, 70);
+    g.textAlign = 'right'; g.fillStyle = '#1d3f8f';
+    g.fillText(info.counter || '', W - 48, 70);
+    g.textAlign = 'center';
+    let top = 100, maxH = H - 130;
+    if (info.flag) { g.font = '130px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; g.fillText(info.flag, W / 2, 225); top = 255; maxH = H - top - 30; }
+    const { size, lines } = fitText(g, info.text, W - 110, maxH - (mark ? 80 : 0), 92, 40, MARKER);
+    g.fillStyle = '#16244f';
+    const lh = size * 1.12, blockH = lines.length * lh;
+    let y = top + Math.max(0, (maxH - (mark ? 80 : 0) - blockH) / 2) + size * 0.85;
+    for (const l of lines) { g.fillText(l, W / 2, y); y += lh; }
+    if (mark) {
+      g.lineWidth = 14; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = mark.ok ? '#1e9e62' : '#d63a2f';
+      g.beginPath();
+      if (mark.ok) { g.moveTo(W - 210, 150); g.lineTo(W - 165, 200); g.lineTo(W - 80, 95); }
+      else { g.moveTo(W - 200, 100); g.lineTo(W - 100, 200); g.moveTo(W - 100, 100); g.lineTo(W - 200, 200); }
+      g.stroke();
+      g.font = MARKER(52); g.fillStyle = '#1e9e62';
+      const ans = `✓ ${mark.answer}`;
+      g.fillText(ans.length > 34 ? ans.slice(0, 33) + '…' : ans, W / 2, H - 46);
+      g.strokeStyle = '#1e9e62'; g.lineWidth = 5;
+      const aw = Math.min(W - 100, g.measureText(ans).width);
+      g.beginPath(); g.moveTo(W / 2 - aw / 2, H - 30); g.quadraticCurveTo(W / 2, H - 18, W / 2 + aw / 2, H - 32); g.stroke();
+    }
+    boardTex.needsUpdate = true;
+  }
+  if (document.fonts) document.fonts.load(MARKER(60)).then(() => { if (boardInfo) drawBoard(boardInfo); }).catch(() => {});
+
+  // Cards.
+  const CARD_W = 0.36, CARD_H = 0.5;
+  const cardShape = (() => {
+    const s = new THREE.Shape(), w = CARD_W / 2, h = CARD_H / 2, r = 0.03;
+    s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h);
+    s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h);
+    return s;
+  })();
+  const cardGeo = new THREE.ShapeGeometry(cardShape, 6);
+  { // map UVs onto the card's bounding box
+    const pos = cardGeo.attributes.position, uv = cardGeo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / CARD_W + 0.5, pos.getY(i) / CARD_H + 0.5);
+  }
+  const glowGeo = new THREE.ShapeGeometry(cardShape, 6);
+  function cardBackTexture() {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 500;
+    const g = c.getContext('2d');
+    g.fillStyle = '#13203f'; g.fillRect(0, 0, 360, 500);
+    g.strokeStyle = '#c9a24d'; g.lineWidth = 2; g.globalAlpha = 0.55;
+    for (let x = -500; x < 860; x += 34) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 500, 500); g.stroke(); g.beginPath(); g.moveTo(x + 500, 0); g.lineTo(x, 500); g.stroke(); }
+    g.globalAlpha = 1; g.lineWidth = 6; g.strokeRect(18, 18, 324, 464);
+    g.fillStyle = '#13203f'; g.beginPath(); g.arc(180, 250, 72, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#c9a24d'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#e8c874'; g.font = '700 64px Fraunces, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('TF', 180, 254);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  const backMat = new THREE.MeshStandardMaterial({ map: cardBackTexture(), roughness: 0.5, side: THREE.FrontSide });
+  const LETTERS = 'ABCD';
+  const cards = [0, 1, 2, 3].map((i) => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 712;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const g = new THREE.Group();
+    const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, transparent: true });
+    const front = new THREE.Mesh(cardGeo, frontMat);
+    const back = new THREE.Mesh(cardGeo, backMat); back.rotation.y = Math.PI; back.position.z = -0.002;
+    const glowMat = new THREE.MeshBasicMaterial({ color: GREEN.clone(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const glowM = new THREE.Mesh(glowGeo, glowMat); glowM.scale.set(1.12, 1.09, 1); glowM.position.z = -0.004;
+    g.add(glowM, front, back);
+    g.visible = false;
+    front.userData.cardIndex = i; back.userData.cardIndex = i;
+    scene.add(g);
+    return { g, c, tex, frontMat, glowMat, text: '', slot: new THREE.Vector3(), slotRot: new THREE.Euler(), removed: false };
+  });
+  const CARD_FONT = (s) => `600 ${s}px Fraunces, Georgia, "Times New Roman", serif`;
+  function drawCard(card, i, text) {
+    const g = card.c.getContext('2d'), W = 512, H = 712;
+    g.clearRect(0, 0, W, H);
+    const r = 40;
+    g.fillStyle = '#f7f2e6';
+    g.beginPath(); if (g.roundRect) g.roundRect(0, 0, W, H, r); else g.rect(0, 0, W, H); g.fill();
+    g.strokeStyle = '#c9a24d'; g.lineWidth = 5;
+    g.beginPath(); if (g.roundRect) g.roundRect(22, 22, W - 44, H - 44, 26); else g.rect(22, 22, W - 44, H - 44); g.stroke();
+    g.fillStyle = '#a8812c'; g.font = '700 74px Fraunces, Georgia, serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillText(LETTERS[i], 52, 118);
+    g.save(); g.translate(W - 52, H - 118 + 74); g.rotate(Math.PI); g.textAlign = 'left'; g.fillText(LETTERS[i], 0, 0); g.restore();
+    g.textAlign = 'center'; g.fillStyle = '#1a1c24';
+    const { size, lines } = fitText(g, text, W - 110, H - 300, 84, 34, CARD_FONT, 1.1);
+    const lh = size * 1.1;
+    let y = H / 2 - (lines.length * lh) / 2 + size * 0.82;
+    for (const l of lines) { g.fillText(l, W / 2, y); y += lh; }
+    card.tex.needsUpdate = true;
+    card.text = text;
+  }
+
+  // Your hands, resting on the table either side of the cards.
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3d, roughness: 0.7 });
+  const fpSkin = new THREE.MeshStandardMaterial({ color: 0xd9a383, roughness: 0.55, emissive: 0x3a1408, emissiveIntensity: 0.12 });
+  function makeHandFP(sd) {
+    const g = new THREE.Group();
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.072, 0.55, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.36;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.03, 16), shirtMat); cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.09;
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.06, 12), fpSkin); wrist.rotation.x = Math.PI / 2; wrist.position.z = 0.055;
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), fpSkin); palm.scale.set(1, 0.42, 1.15); palm.position.z = -0.01;
+    g.add(sleeve, cuff, wrist, palm);
+    const segGeo = new THREE.CapsuleGeometry(0.0105, 0.03, 4, 8);
+    const fingers = [];
+    for (let f = 0; f < 4; f++) {
+      const base = new THREE.Group(); base.position.set(-0.032 + f * 0.021, -0.004, -0.062 + Math.abs(f - 1.5) * 0.006);
+      const s1 = new THREE.Mesh(segGeo, fpSkin); s1.rotation.x = Math.PI / 2; s1.position.z = -0.02;
+      const knuckle = new THREE.Group(); knuckle.position.z = -0.042; knuckle.rotation.x = 0.35;
+      const s2 = new THREE.Mesh(segGeo, fpSkin); s2.rotation.x = Math.PI / 2; s2.position.z = -0.018; s2.scale.set(0.92, 0.85, 0.92);
+      knuckle.add(s2); base.add(s1, knuckle); g.add(base);
+      fingers.push({ base, knuckle });
+    }
+    const thumb = new THREE.Group(); thumb.position.set(-sd * 0.048, -0.004, 0.0); thumb.rotation.y = -sd * 0.9;
+    const t1 = new THREE.Mesh(segGeo, fpSkin); t1.rotation.x = Math.PI / 2; t1.position.z = -0.025; t1.scale.setScalar(1.1);
+    thumb.add(t1); g.add(thumb);
+    g.visible = false;
+    scene.add(g);
+    return { g, fingers, sd, rest: new THREE.Vector3(), restRotY: 0 };
+  }
+  const hands = { L: makeHandFP(-1), R: makeHandFP(1) };
+  function curl(hand, amt) { hand.fingers.forEach((f, k) => { f.base.rotation.x = amt * (0.5 + k * 0.05); f.knuckle.rotation.x = 0.35 + amt * 0.9; }); }
+
+  // Where everything goes for this screen shape.
+  const seat = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60 };
+  function seatLayout() {
+    const portrait = camera.aspect < 0.95;
+    if (portrait) {
+      seat.pos.set(0, 2.0, 2.62); seat.look.set(0, 1.02, -0.2); seat.fov = 64;
+      const xs = [-0.195, 0.195, -0.195, 0.195], zs = [0.92, 0.92, 1.36, 1.36];
+      cards.forEach((c, i) => { c.slot.set(xs[i], i < 2 ? 1.0 : 0.95, zs[i]); c.slotRot.set(-0.66, 0, 0); });
+      hands.L.rest.set(-0.38, 0.85, 1.78); hands.R.rest.set(0.38, 0.85, 1.78);
+    } else {
+      seat.pos.set(0, 2.05, 2.9); seat.look.set(0, 1.18, -0.4); seat.fov = wide ? 50 : 54;
+      cards.forEach((c, i) => { c.slot.set(-0.63 + i * 0.42, 1.0, 0.92); c.slotRot.set(-0.66, 0, (1.5 - i) * 0.035); });
+      hands.L.rest.set(-0.78, 0.86, 1.32); hands.R.rest.set(0.78, 0.86, 1.32);
+    }
+    hands.L.restRotY = 0.35; hands.R.restRotY = -0.35;
+    for (const h of [hands.L, hands.R]) if (!h.busy) { h.g.position.copy(h.rest); h.g.rotation.set(0.05, h.restRotY, 0); }
+  }
+
+  let seated = false, walking = false, cardHandler = null, selected = -1, dealt = false, dealToken = 0;
+  const camQ = new THREE.Quaternion();
+  function inspectPose(out) {
+    // A spot just in front of your eyes, slightly low: where you'd hold a card to read it.
+    camera.updateMatrixWorld();
+    out.pos = new THREE.Vector3(0, -0.14, -0.82).applyMatrix4(camera.matrixWorld);
+    out.quat = camera.getWorldQuaternion(camQ.clone());
+    return out;
+  }
+  function moveCard(card, toPos, toQuat, ms, lift = 0) {
+    const fromP = card.g.position.clone(), fromQ = card.g.quaternion.clone();
+    return tween(ms, (p) => {
+      card.g.position.lerpVectors(fromP, toPos, p);
+      card.g.position.y += Math.sin(p * Math.PI) * lift;
+      card.g.quaternion.slerpQuaternions(fromQ, toQuat, p);
+    });
+  }
+  const slotQuat = (c) => new THREE.Quaternion().setFromEuler(c.slotRot);
+  function reach(hand, to, ms = 260) {
+    hand.busy = true;
+    const from = hand.g.position.clone();
+    return tween(ms, (p) => { hand.g.position.lerpVectors(from, to, p); curl(hand, p * 0.6); });
+  }
+  function handHome(hand, ms = 320) {
+    const from = hand.g.position.clone();
+    return tween(ms, (p) => { hand.g.position.lerpVectors(from, hand.rest, p); curl(hand, 0.6 * (1 - p)); }).then(() => { hand.busy = false; });
+  }
+
   // ---------------------------------------------------------------- State driven by the game
   const target = { color: AMBER.clone(), glow: 7 };
   let flashUntil = 0, flashColor = null, talkUntil = 0, nodUntil = 0, shakeUntil = 0, blinkAt = 0, pickHandler = null, casesShown = false;
@@ -308,7 +534,7 @@ function start() {
   // Camera: phones see the host in the top third; wide screens see him large on the left, with the game on the right.
   const camBase = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camWant = new THREE.Vector3(), lookWant = new THREE.Vector3();
-  let wide = false;
+  let wide = false, baseFov = 62;
   function layout() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
@@ -326,7 +552,9 @@ function start() {
     // The sweeping coloured lights only on big screens: phones keep fewer lights so they stay smooth.
     sweepL.visible = sweepR.visible = wide;
     camPos.copy(camBase.pos); camLook.copy(camBase.look);
+    baseFov = camera.fov;
     camera.updateProjectionMatrix();
+    seatLayout();
   }
   window.addEventListener('resize', layout);
   layout();
@@ -334,12 +562,18 @@ function start() {
   // ---------------------------------------------------------------- Picking a case with a tap on the scene
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   document.addEventListener('pointerdown', (e) => {
-    if (!casesShown || !pickHandler) return;
-    if (e.target.closest && e.target.closest('button, a, input, label, .sheet, .opt, .case')) return;
+    if (e.target.closest && e.target.closest('button, a, input, label, .sheet, .opt, .case, .hud-row, .timer, .pips, .lives')) return;
     ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(cases, true).find((h) => h.object.userData.caseIndex != null);
-    if (hit) pickHandler(hit.object.userData.caseIndex);
+    if (casesShown && pickHandler) {
+      const hit = ray.intersectObjects(cases, true).find((h) => h.object.userData.caseIndex != null);
+      if (hit) pickHandler(hit.object.userData.caseIndex);
+      return;
+    }
+    if (seated && dealt && cardHandler) {
+      const hit = ray.intersectObjects(cards.filter((c) => c.g.visible && !c.removed).map((c) => c.g), true).find((h) => h.object.userData.cardIndex != null);
+      cardHandler(hit ? hit.object.userData.cardIndex : -1);
+    }
   }, { passive: true });
 
   // ---------------------------------------------------------------- Render loop (pauses when hidden)
@@ -378,13 +612,14 @@ function start() {
     glow.intensity += ((now < flashUntil ? 14 : target.glow) - glow.intensity) * damp(0.01, dt);
     sweepL.target.position.set(Math.sin(t * 0.4) * 3, 0, -4); sweepR.target.position.set(Math.cos(t * 0.33) * 3, 0, -4);
 
+    holo.visible = !seated;
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
     holo.rotation.z = t * 0.5;
     holo.position.y = TABLE_Y + 0.55 + Math.sin(t * 1.3) * 0.03;
 
     // ---- Host
     const talking = now < talkUntil;
-    if (now > gestureUntil) gestureName = talking && baseGesture === 'rest' ? 'talk' : baseGesture;
+    if (now > gestureUntil) gestureName = board.visible ? 'holdboard' : talking && baseGesture === 'rest' ? 'talk' : baseGesture;
     const pose = POSES[gestureName] || POSES.rest;
     const k = damp(0.0005, dt);
     for (const s of ['L', 'R']) for (let j = 0; j < 3; j++) poseNow[s][j] += (pose[s][j] - poseNow[s][j]) * k;
@@ -446,15 +681,33 @@ function start() {
     }
     pos.needsUpdate = true;
 
-    // Camera: drifts gently, and moves in for the final question.
-    const push = moodName === 'final' ? 0.45 : moodName === 'question' || moodName === 'survival' ? 0.15 : moodName === 'done' ? -0.1 : 0;
-    camWant.copy(camBase.pos); camWant.z -= push * (wide ? 0.9 : 0.6); camWant.y -= push * (wide ? 0.08 : 0.02);
-    camWant.x += Math.sin(t * 0.2) * (wide ? 0.12 : 0.06);
-    lookWant.copy(camBase.look);
-    camPos.lerp(camWant, damp(0.25, dt));
-    camLook.lerp(lookWant, damp(0.25, dt));
+    // Camera: at the table during questions (with a little head movement), else the studio view.
+    if (!walking) {
+      if (seated) {
+        camWant.copy(seat.pos); camWant.x += Math.sin(t * 0.5) * 0.012; camWant.y += Math.sin(t * 0.9) * 0.008;
+        lookWant.copy(seat.look); lookWant.x += Math.sin(t * 0.37) * 0.02;
+      } else {
+        const push = moodName === 'final' ? 0.45 : moodName === 'question' || moodName === 'survival' ? 0.15 : moodName === 'done' ? -0.1 : 0;
+        camWant.copy(camBase.pos); camWant.z -= push * (wide ? 0.9 : 0.6); camWant.y -= push * (wide ? 0.08 : 0.02);
+        camWant.x += Math.sin(t * 0.2) * (wide ? 0.12 : 0.06);
+        lookWant.copy(camBase.look);
+      }
+      camPos.lerp(camWant, damp(seated ? 0.02 : 0.25, dt));
+      camLook.lerp(lookWant, damp(seated ? 0.02 : 0.25, dt));
+    }
+    const fovWant = seated ? seat.fov : baseFov;
+    if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * damp(0.02, dt); camera.updateProjectionMatrix(); }
+    // On wide screens the studio view is shifted left (game panel on the right); at the table it's centred.
+    const wantOffset = wide && !seated, hasOffset = !!(camera.view && camera.view.enabled);
+    if (wantOffset !== hasOffset) {
+      if (wantOffset) camera.setViewOffset(window.innerWidth, window.innerHeight, window.innerWidth * 0.2, 0, window.innerWidth, window.innerHeight);
+      else camera.clearViewOffset();
+    }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    // Cards: the one you're looking at bobs gently; glows pulse after the reveal.
+    cards.forEach((c, i) => { if (c.glowMat.opacity > 0) c.glowMat.opacity = 0.55 + Math.sin(t * 6 + i) * 0.2; });
+    for (const h of [hands.L, hands.R]) if (h.g.visible && !h.busy) h.g.position.y = h.rest.y + Math.sin(t * 1.3 + h.sd) * 0.004;
 
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -529,6 +782,110 @@ function start() {
       if (fracs[index] >= 0.75) { Stage.gesture('clap', 1300); smileUntil = performance.now() + 1500; } else Stage.gesture('shrug', 900);
       await new Promise((r) => setTimeout(r, 500));
       await Promise.all(cases.map((c, i) => (i === index ? null : open(c, fracs[i], false))));
+    },
+    // ---- First person at the table
+    seat(on, walkIn) {
+      on = !!on;
+      if (on === seated) return;
+      seated = on;
+      board.visible = false;
+      hands.L.g.visible = hands.R.g.visible = on;
+      if (!on) { Stage.clearCards(true); return; }
+      seatLayout();
+      if (walkIn) {
+        // Walk on from the back of the studio and sit down.
+        walking = true;
+        const from = new THREE.Vector3(0.3, 1.75, 7.2), lookFrom = new THREE.Vector3(0, 1.6, -1.5);
+        camPos.copy(from); camLook.copy(lookFrom);
+        tween(1700, (p) => {
+          camPos.lerpVectors(from, seat.pos, p);
+          camPos.y += Math.abs(Math.sin(p * Math.PI * 5)) * 0.035 * (1 - p) - Math.sin(p * Math.PI) * 0.05;
+          camLook.lerpVectors(lookFrom, seat.look, p);
+        }).then(() => { walking = false; });
+      }
+    },
+    question(info) {
+      const my = ++dealToken;
+      board.visible = true;
+      drawBoard(info);
+      selected = -1;
+      dealt = false;
+      const hostHand = new THREE.Vector3(0.35, 1.05, -1.0);
+      const dealStart = walking ? 1500 : 0;
+      cards.forEach((c, i) => {
+        drawCard(c, i, info.options[i] || '');
+        c.removed = false; c.frontMat.opacity = 1; c.glowMat.opacity = 0;
+        c.g.visible = true;
+        c.g.position.copy(hostHand);
+        c.g.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI, 0));
+        const toQ = slotQuat(c), fromQ = c.g.quaternion.clone(), from = hostHand.clone();
+        tween(380, (p) => {
+          if (my !== dealToken) return;
+          c.g.position.lerpVectors(from, c.slot, p); c.g.position.y += Math.sin(p * Math.PI) * 0.18;
+          const spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (1 - p) * Math.PI * 2, 0));
+          c.g.quaternion.slerpQuaternions(fromQ, toQ, p).multiply(spin);
+        }, dealStart + i * 85).then(() => { if (my === dealToken) c.g.quaternion.copy(toQ); });
+      });
+      Stage.gesture('point', 900);
+      return new Promise((res) => setTimeout(() => {
+        if (my !== dealToken) return res();
+        dealt = true;
+        (info.removed || []).forEach((k) => Stage.removeCard(k, true));
+        res();
+      }, dealStart + 3 * 85 + 400));
+    },
+    onCard(fn) { cardHandler = fn; },
+    get walking() { return walking; },
+    // Where card i is on screen (used by tests and the tutorial).
+    cardScreen(i) { const v = cards[i].g.getWorldPosition(new THREE.Vector3()).project(camera); return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight }; },
+    removeCard(k, instant) {
+      const c = cards[k];
+      if (!c || c.removed) return;
+      c.removed = true;
+      if (selected === k) selected = -1;
+      const y0 = c.g.position.y;
+      tween(instant ? 1 : 420, (p) => { c.frontMat.opacity = 1 - p * 0.8; c.g.position.y = y0 - p * 0.12; });
+    },
+    // Pick a card up to look at it (k), or put it back down (-1).
+    select(k) {
+      if (!dealt) return;
+      const prev = selected;
+      selected = k;
+      if (prev >= 0 && prev !== k) moveCard(cards[prev], cards[prev].slot, slotQuat(cards[prev]), 260);
+      if (k < 0) { handHome(hands.R); return; }
+      const c = cards[k], pose = inspectPose({});
+      const hand = c.slot.x < 0 && hands.L ? hands.L : hands.R;
+      reach(hand, c.slot.clone().add(new THREE.Vector3(0, -0.06, 0.12)), 200).then(() => {
+        if (selected !== k) return handHome(hand);
+        moveCard(c, pose.pos, pose.quat, 320, 0.04);
+        const handTo = pose.pos.clone().add(new THREE.Vector3(hand.sd * 0.16, -0.17, 0.12));
+        reach(hand, handTo, 320);
+      });
+    },
+    // After answering: the card you played goes down, the right one glows green, a wrong one red.
+    reveal(correct, picked) {
+      dealt = false;
+      const center = new THREE.Vector3(0, 0.83, 0.25), flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+      if (picked >= 0) moveCard(cards[picked], center, flat, 300, 0.1);
+      handHome(hands.L); handHome(hands.R);
+      cards.forEach((c, i) => {
+        if (i !== picked && i !== correct) c.frontMat.opacity = 0.45;
+        if (i === correct) { c.glowMat.color.copy(GREEN); c.glowMat.opacity = 0.7; if (i !== picked) moveCard(c, c.slot.clone().add(new THREE.Vector3(0, 0.08, 0.05)), slotQuat(c), 300); }
+        else if (i === picked) { c.glowMat.color.copy(RED); c.glowMat.opacity = 0.7; }
+      });
+      if (boardInfo) drawBoard(boardInfo, { ok: picked === correct, answer: cards[correct] ? cards[correct].text : '' });
+    },
+    clearCards(instant) {
+      dealToken++;
+      dealt = false; selected = -1;
+      const back = new THREE.Vector3(0.35, 1.1, -1.0);
+      cards.forEach((c, i) => {
+        if (!c.g.visible) return;
+        if (instant) { c.g.visible = false; return; }
+        const from = c.g.position.clone();
+        tween(260, (p) => { c.g.position.lerpVectors(from, back, p); c.g.position.y += Math.sin(p * Math.PI) * 0.1; }, i * 40).then(() => { c.g.visible = false; c.glowMat.opacity = 0; });
+      });
+      if (instant) board.visible = false;
     },
     hideCases() {
       if (!casesShown) return;

@@ -20,6 +20,8 @@
   // ---------- Game constants ----------
   const QN = 10;
   const TIME = 20; // seconds per question
+  const TYPE_TIME = 30; // Type It gives you longer
+  const timeFor = (r) => (r && r.mode === 'typeit' ? TYPE_TIME : TIME);
   const LIVES = 3; // Survival mode
   const EPOCH = Date.UTC(2026, 10, 27); // day #1
   const KEY = 'tenfold:v1';
@@ -28,8 +30,8 @@
   const COMBO_MULT = [1, 1, 1.2, 1.5, 2, 2.5];
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
-  const MODE_LABEL = { quick: '∞ Quick Ten', category: '∞ Topic', survival: '∞ Survival', duel: '⚔️ Duel', advent: '🎄 Advent', pub: '🍺 Pub Quiz' };
-  const VIEW_LABEL = { board: 'Rankings', hub: '∞ Unlimited', cats: '∞ Unlimited', leagues: '👥 Leagues', league: '👥 League', leaguejoin: '👥 League', duels: '⚔️ Duels', duel: '⚔️ Duel', advent: '🎄 Advent', pub: '🍺 Pub Quiz', missions: '🎯 Missions' };
+  const MODE_LABEL = { typeit: 'Type It', quick: 'Quick Ten', category: 'Topic', survival: 'Survival', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz' };
+  const VIEW_LABEL = { board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
   const BADGES = [
     ['first', '🌱', 'First steps', 'Finish your first daily ten'],
     ['streak3', '🔥', 'Warming up', 'Play 3 days in a row'],
@@ -59,6 +61,7 @@
   ];
 
   const $ = (id) => document.getElementById(id);
+  const icon = (name, cls) => (window.TF_ICON ? window.TF_ICON(name, cls) : '');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   const comboMult = (c) => COMBO_MULT[Math.min(c, COMBO_MULT.length - 1)];
@@ -458,6 +461,7 @@
     document.body.classList.add('stage-on');
     stage('season', isXmas() ? 'xmas' : null);
     stage('onPick', (i) => pickCase(i));
+    stage('onCard', (i) => onCardTap(i));
     syncStage();
     if (view === 'run' && run.status === 'intro') hostGreet();
   });
@@ -562,6 +566,8 @@
   function render() {
     cancelAnimationFrame(raf);
     clearInterval(liveTimer);
+    // Leave the table (first-person view) on any screen that isn't a question.
+    if (!(view === 'run' && run.status === 'playing' && run.phase === 'q')) { document.body.classList.remove('cards-on'); stage('seat', false); dealtKey = null; }
     renderHeader();
     screen.scrollTop = 0;
     try {
@@ -579,6 +585,12 @@
     }
   }
   function renderView() {
+    // A round played from the local question bank can't be drawn until the bank has downloaded.
+    if (view === 'run' && run.status !== 'intro' && !run.online && !run.qs && !BANK) {
+      screen.innerHTML = '<div class="splash" aria-label="Loading"><div class="splash-logo">TenFold<span>.</span></div><div class="splash-bar"><i></i></div></div>';
+      loadBank().then(render).catch(() => toast("Couldn't load the questions. Check your connection.", 3000));
+      return;
+    }
     if (view === 'hub') return renderHub();
     if (view === 'cats') return renderCats();
     if (view === 'board') return renderBoard();
@@ -628,11 +640,11 @@
         <div class="target">${target}</div>
         ${ONLINE ? '<div class="live" id="live-count" hidden></div>' : ''}
         <button class="go" id="btn-start">Play today's ten</button>
-        <div class="two"><button class="ghost" id="btn-board">🏆 Rankings</button><button class="ghost" id="btn-hub">∞ Unlimited${isPremium() ? '' : ' 🔒'}</button></div>
+        <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-hub">${icon('infinity')} Unlimited${isPremium() ? '' : ` ${icon('lock', 'dim')}`}</button></div>
         <p class="fine">${ONLINE && !run.offline ? 'Everyone plays the same ten. Your score goes on today\'s leaderboard. ' : ''}20 seconds a question. The clock keeps running if you leave.</p>
         ${featuresHTML()}
         ${missionsHTML()}
-        <button class="link-btn" id="btn-remind">📅 Daily reminder: add it to your calendar</button>
+        <button class="link-btn" id="btn-remind">${icon('calendar')} Daily reminder: add it to your calendar</button>
       </section>`;
     bindFeatures();
     $('btn-start').addEventListener('click', startDaily);
@@ -670,6 +682,8 @@
     const flag = m ? m[1] : '';
     const text = flag ? q.text.replace(flag, '').trim() : q.text;
     const counter = run.mode === 'survival' ? `Q${run.i + 1}` : `Q${run.i + 1}/${run.ids.length}`;
+    const cm = cardMode();
+    document.body.classList.toggle('cards-on', cm);
     screen.innerHTML = `
       ${pipsHTML()}
       <div class="hud-row">
@@ -688,24 +702,66 @@
         ${flag ? `<div class="q-flag" role="img" aria-label="A national flag">${flag}</div>` : ''}
         <h2 class="q-text" id="q-text">${esc(text)}</h2>
       </div>
-      <div class="options" id="options">
+      ${cm ? `<div class="card-confirm" id="card-confirm"><span class="card-hint" id="card-hint">Tap a card to pick it up</span>
+        <button class="go lock-btn" id="btn-lock" hidden>Lock in <b id="lock-letter">A</b></button></div>` : ''}
+      ${run.mode === 'typeit' ? `<form class="type-form" id="type-form" autocomplete="off">
+          <input id="type-input" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer" />
+          <button class="go small" type="submit">Go</button></form>
+          ${c.removed.length ? `<p class="type-hint">Hint: <b>${esc(typeHint(q.options[q.correct]))}</b></p>` : ''}
+          <p class="type-result" id="type-result" aria-live="polite"></p>` : `<div class="options" id="options">
         ${q.options.map((o, k) => `<button class="opt" data-k="${k}" ${c.removed.includes(k) ? 'disabled data-removed' : ''}><span class="letter">${'ABCD'[k]}</span><span>${esc(o)}</span></button>`).join('')}
-      </div>
+      </div>`}
       <div class="lifelines">
-        <button class="life ${c.removed.length ? 'active' : ''}" data-life="fifty" ${L.fifty ? 'disabled' : ''}>50:50<small>Remove 2</small></button>
-        <button class="life ${c.frozenLeft != null ? 'active' : ''}" data-life="freeze" ${L.freeze ? 'disabled' : ''}>❄️ Freeze<small>Stop clock</small></button>
+        <button class="life ${c.removed.length ? 'active' : ''}" data-life="fifty" ${L.fifty ? 'disabled' : ''}>${run.mode === 'typeit' ? 'Hint<small>First letter</small>' : '50:50<small>Remove 2</small>'}</button>
+        <button class="life ${c.frozenLeft != null ? 'active' : ''}" data-life="freeze" ${L.freeze ? 'disabled' : ''}>Freeze<small>Stop clock</small></button>
         <button class="life ${c.doubled ? 'active' : ''}" data-life="double" ${L.double ? 'disabled' : ''}>×2 Double<small>Risky</small></button>
       </div>`;
     screen.querySelectorAll('.life').forEach((b) => { if (b.classList.contains('active')) b.disabled = true; });
-    $('options').addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b && !b.disabled) answer(+b.dataset.k); });
+    if (run.mode === 'typeit') {
+      const inp = $('type-input');
+      $('type-form').addEventListener('submit', (e) => { e.preventDefault(); answerTyped(inp.value); });
+      setTimeout(() => inp.focus(), 50);
+    } else $('options').addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b && !b.disabled) answer(+b.dataset.k); });
     screen.querySelector('.lifelines').addEventListener('click', (e) => { const b = e.target.closest('[data-life]'); if (b && !b.disabled) useLife(b.dataset.life); });
+    if (cm) {
+      stage('seat', true);
+      const key = `${run.mode}:${run.day}:${run.i}:${q.text}`;
+      if (dealtKey !== key) {
+        dealtKey = key; pendingCard = -1;
+        stage('question', { text, flag, meta: `${q.cat} · ${TIER_NAME[q.tier]}`, counter: isFinal(run) && run.wager ? `Wager ${fmt(run.wager)}` : counter, options: q.options, removed: c.removed });
+      }
+      c.removed.forEach((k) => stage('removeCard', k));
+      if (pendingCard >= 0 && c.removed.includes(pendingCard)) pendingCard = -1;
+      updateLock();
+      $('btn-lock').addEventListener('click', () => { if (pendingCard >= 0) answer(pendingCard); });
+    }
     startTimer();
   }
 
   function timeLeft() {
     const c = run.cur;
     if (c.frozenLeft != null) return c.frozenLeft;
-    return Math.max(0, TIME - (Date.now() - c.startedAt) / 1000);
+    const T = timeFor(run);
+    return Math.min(T, Math.max(0, T - (Date.now() - c.startedAt) / 1000));
+  }
+  // ---- The card table: tap a card to pick it up and read it, tap it again (or Lock in) to answer.
+  let pendingCard = -1, dealtKey = null;
+  const cardMode = () => !!(window.Stage && window.Stage.ok && window.Stage.question) && run.mode !== 'typeit';
+  function updateLock() {
+    const btn = $('btn-lock'), hint = $('card-hint');
+    if (!btn) return;
+    btn.hidden = pendingCard < 0;
+    hint.hidden = pendingCard >= 0;
+    if (pendingCard >= 0) $('lock-letter').textContent = 'ABCD'[pendingCard];
+  }
+  function onCardTap(i) {
+    if (view !== 'run' || run.phase !== 'q' || locked || !run.cur) return;
+    if (i < 0 || run.cur.removed.includes(i)) { if (pendingCard >= 0) { pendingCard = -1; stage('select', -1); updateLock(); } return; }
+    if (pendingCard === i) return answer(i);
+    pendingCard = i;
+    stage('select', i);
+    sfx('tick'); buzz(8);
+    updateLock();
   }
   function startTimer() {
     const fill = $('timer-fill'), num = $('timer-num'), box = $('timer');
@@ -713,7 +769,7 @@
     const tick = () => {
       if (view !== 'run' || run.phase !== 'q' || locked) return;
       const t = timeLeft();
-      fill.style.transform = `scaleX(${t / TIME})`;
+      fill.style.transform = `scaleX(${t / timeFor(run)})`;
       const sec = Math.ceil(t);
       const frozen = run.cur.frozenLeft != null;
       // Only touch the text and colours when they change, not every frame.
@@ -741,7 +797,9 @@
     }
     if (isFinal(run) && run.wager == null) { run.phase = 'wager'; save(); return render(); }
     run.phase = 'q';
-    run.cur = { startedAt: Date.now(), frozenLeft: null, removed: [], doubled: false };
+    // At the card table the clock starts once the cards are dealt (and after the walk to the table).
+    const delay = cardMode() ? (window.Stage.walking ? 1900 : 750) : 0;
+    run.cur = { startedAt: Date.now() + delay, frozenLeft: null, removed: [], doubled: false };
     save();
     render();
   }
@@ -776,6 +834,50 @@
     render();
   }
 
+  // ---- Typed answers: forgiving about case, accents, punctuation, "the", spaces and small typos.
+  function norm(t) {
+    return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')
+      .replace(/[^a-z0-9 ]/g, ' ').replace(/\b(the|a|an)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 3) return 9;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function sameAnswer(input, target) {
+    const a = norm(input), b = norm(target);
+    if (!a || !b) return false;
+    if (a === b || a.replace(/ /g, '') === b.replace(/ /g, '')) return true;
+    if (/\d/.test(b)) return a.replace(/ /g, '') === b.replace(/ /g, '');
+    const words = b.split(' ');
+    if (words.length >= 2 && a.length >= 4 && a === words[words.length - 1] && /^[A-Z]/.test(String(target).trim())) return true; // "Einstein" for "Albert Einstein"
+    const tol = b.length >= 9 ? 2 : b.length >= 5 ? 1 : 0;
+    return lev(a, b) <= tol;
+  }
+  const typeHint = (t) => String(t).split('').map((ch, i) => (i === 0 ? ch.toUpperCase() : /[A-Za-z0-9]/.test(ch) ? '_' : ch)).join(' ');
+  function answerTyped(value) {
+    if (locked || run.phase !== 'q' || !run.cur) return;
+    const q = qAt(run, run.i), text = String(value || '').trim();
+    if (!text && timeLeft() > 0) return;
+    run.cur.typed = text;
+    answer(sameAnswer(text, q.options[q.correct]) ? q.correct : text ? (q.correct + 1) % 4 : -1);
+  }
+  // Questions that work without options: short answers, and not "which of these".
+  function typeIds() {
+    const pick = picker();
+    const fits = (r) => r[4].length <= 24 && r[4].split(' ').length <= 3 && !/\b(which of|of these|following|not\b|true or false)/i.test(r[3]) && !/^(true|false|yes|no|none|all)/i.test(r[4]);
+    return pickMany(pick, [
+      [3, (r) => r[1] === 0 && fits(r), fits],
+      [4, (r) => r[1] === 1 && fits(r), fits],
+      [3, (r) => r[1] === 2 && fits(r), fits],
+    ]);
+  }
+
   function answer(k) {
     if (locked || run.phase !== 'q') return;
     locked = true;
@@ -787,7 +889,7 @@
     if (ok) {
       run.combo++;
       run.bestCombo = Math.max(run.bestCombo, run.combo);
-      pts = Math.round(TIER_PTS[q.tier] * (1 + 0.5 * (left / TIME)) * comboMult(run.combo));
+      pts = Math.round(TIER_PTS[q.tier] * (1 + 0.5 * (left / timeFor(run))) * comboMult(run.combo) * (run.mode === 'typeit' ? 1.5 : 1));
       if (c.doubled) pts *= 2;
     } else {
       run.combo = 0;
@@ -797,7 +899,7 @@
     if (isFinal(run) && run.wager) pts += ok ? run.wager : -run.wager;
     const before = run.score;
     run.score = Math.max(0, run.score + pts);
-    run.answers.push(Object.assign({ id: q.id, k, ok, left: Math.round(left * 10) / 10, pts: run.score - before }, q.custom ? { text: q.text } : {}));
+    run.answers.push(Object.assign({ id: q.id, k, ok, left: Math.round(left * 10) / 10, pts: run.score - before }, q.custom ? { text: q.text } : {}, c.typed != null ? { typed: c.typed } : {}));
     run.i++;
     run.cur = null;
     if (!q.custom) state.seen.push(qHash(q.id));
@@ -834,7 +936,20 @@
       else b.classList.add('dim');
     });
     screen.querySelectorAll('.life').forEach((b) => (b.disabled = true));
-    floatPts(k >= 0 ? btns[k] : $('timer'), run.score - before);
+    if (document.body.classList.contains('cards-on')) {
+      stage('reveal', correct, k);
+      pendingCard = -1;
+      if ($('card-confirm')) $('card-confirm').hidden = true;
+      setTimeout(() => { if (!finished) stage('clearCards'); }, ok ? 850 : 1600);
+    }
+    floatPts((k >= 0 && !document.body.classList.contains('cards-on') && btns[k]) || $('timer'), run.score - before);
+    if (run.mode === 'typeit' && $('type-result')) {
+      const q = qAt(run, run.i - (finished || run.cur == null ? 1 : 0));
+      const el = $('type-result');
+      el.className = `type-result ${ok ? 'ok' : 'no'}`;
+      el.textContent = ok ? `✓ ${q.options[correct]}` : `✗ The answer was ${q.options[correct]}`;
+      const inp = $('type-input'); if (inp) inp.disabled = true;
+    }
     countTo($('score'), before, run.score, 600);
     const comboEl = $('combo');
     comboEl.textContent = comboText();
@@ -846,6 +961,7 @@
     if (ok) {
       const last = run.answers[run.answers.length - 1];
       missionEvent('right15');
+      if (run.mode === 'daily') missionEvent('right8');
       if (last && last.left >= TIME - 5) missionEvent('fast3');
       if (run.combo === 5) missionEvent('combo5');
     }
@@ -1046,16 +1162,16 @@
     else compare = `That's your score to beat tomorrow.`;
     const title = daily ? `Day #${today + 1} complete` : survival ? 'Survival run over'
       : r.mode === 'category' ? `${esc(r.catName)} round complete` : r.mode === 'duel' ? 'Duel round complete'
-      : r.mode === 'advent' ? `Advent door ${r.door} opened` : r.mode === 'pub' ? 'Pub Quiz Night: final scores' : 'Quick Ten complete';
+      : r.mode === 'advent' ? `Advent door ${r.door} opened` : r.mode === 'pub' ? 'Pub Quiz Night: final scores' : r.mode === 'typeit' ? 'Type It round complete' : 'Quick Ten complete';
     const rank = survival ? `${correct} right before your last life` : rankFor(r.score) + (correct === QN && r.ids.length === QN ? ' · Perfect 10!' : '');
     const badges = (r.newBadges || []).map((id) => BADGES.find((b) => b[0] === id)).filter(Boolean);
     const again = r.mode === 'category' ? 'Another round of ' + esc(r.catName) : survival ? 'Try Survival again'
       : r.mode === 'duel' ? '⚔️ Start another duel' : r.mode === 'advent' ? '🎄 Back to the advent calendar'
-      : r.mode === 'pub' ? '🍺 See the live leaderboard' : 'Play another Quick Ten';
+      : r.mode === 'pub' ? '🍺 See the live leaderboard' : r.mode === 'typeit' ? 'Another Type It round' : 'Play another Quick Ten';
     const keepPlaying = daily
       ? `<button class="${isPremium() ? 'go' : 'upsell'}" id="btn-hub">${isPremium()
         ? '∞ Keep playing Unlimited'
-        : `<span>Can't wait until tomorrow?</span><b>${state.trialUsed ? 'Unlimited modes · ' + PRICE : '⚡ Try an Unlimited round free'}</b>`}</button>`
+        : `<span>Can't wait until tomorrow?</span><b>Unlock Unlimited · ${PRICE}</b>`}</button>`
       : `<div class="more-row"><button class="go" id="btn-again">${again}</button>
            <div class="two"><button class="ghost" id="btn-hub">${special ? 'Home' : 'More modes'}</button><button class="ghost" id="btn-today">Back to today</button></div></div>`;
     screen.innerHTML = `
@@ -1081,14 +1197,14 @@
           <div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>
           <button class="share-btn" id="btn-share">Share score</button>
         </div>
-        ${daily && ONLINE ? '<button class="challenge-btn" id="btn-challenge">⚔️ Challenge your friends to beat it</button>' : ''}
+        ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge your friends to beat it</button>` : ''}
         ${daily ? keepPlaying : ''}
         ${daily ? featuresHTML() + missionsHTML() : ''}
         <details class="review">
           <summary>Review ${daily ? "today's answers" : 'this round'}</summary>
           <ol>${r.answers.map((a, idx) => {
             const q = pastQ(r, idx);
-            const yours = a.k >= 0 ? q.options[a.k] : 'No answer';
+            const yours = a.typed != null ? (a.typed || 'No answer') : a.k >= 0 ? q.options[a.k] : 'No answer';
             const reported = state.flagged.some((f) => f.h === textHash(q.text));
             return `<li data-slot="${idx}"><span class="rq">${esc(q.text)}</span><span class="ans ${a.ok ? 'ok' : 'no'}">${a.ok ? '✓ ' + esc(q.options[q.correct]) : '✗ ' + esc(yours) + ' → ' + esc(q.options[q.correct])}</span>
               <button class="report" data-idx="${idx}" ${reported ? 'disabled' : ''}>${reported ? 'Reported' : 'Report a problem'}</button></li>`;
@@ -1126,35 +1242,52 @@
     }
   }
 
+  // Unlimited: every mode beyond the daily ten. Free players see what they're missing, with a lock.
+  const HUB_MODES = [
+    ['quick', 'bolt', 'Quick Ten', 'Ten fresh questions, easy to hard, with the mystery cases.'],
+    ['survival', 'heart', 'Survival', 'Three lives at the table. It gets harder the longer you last.'],
+    ['category', 'target', 'Pick a topic', 'Ten questions from one of your favourite categories.'],
+    ['typeit', 'keyboard', 'Type It', 'No options to lean on. Type the answer; small typos are forgiven.'],
+    ['rare', 'gem', 'Rare Answers', 'Five open questions a day. The rarer your right answer, the more it scores.'],
+    ['rush', 'timer', 'List Rush', 'Name as many as you can in 60 seconds.'],
+    ['word', 'grid', 'Clue Word', "Guess the five-letter answer to today's clue in six tries."],
+    ['duels', 'swords', 'Duels', 'Same ten questions as a friend. Higher score wins.'],
+    ['leagues', 'users', 'Leagues', 'A weekly table with your group chat. Winner wears the crown.'],
+    ['pub', 'glass', 'Pub Quiz Night', 'Fridays 8pm to 10pm UK time, live leaderboard.'],
+    ['advent', 'gift', 'Advent quiz', '1 to 24 December: a door of Christmas questions every day.'],
+  ];
   function renderHub() {
     stage('mood', 'lobby'); stage('lives', null); stage('hideCases');
-    const st = state.stats, premium = isPremium(), trial = !premium && !state.trialUsed;
-    const lock = premium ? '' : '<span class="lock">🔒</span>';
+    const st = state.stats, premium = isPremium();
+    const best = { quick: st.bestQuick ? `Best ${fmt(st.bestQuick)}` : '', survival: st.bestSurvival ? `Record ${st.bestSurvival} right` : '' };
     screen.innerHTML = `
       <section class="hub">
         <div class="eyebrow">TenFold Unlimited</div>
-        <h2 class="hub-title">Keep playing.</h2>
-        <p class="lede">${premium ? `${fmt(IDX.n)} questions across ${IDX.cats.length} topics. Pick a mode.`
-          : `Unlimited is ${PRICE}. Your daily ten always stay free.${trial ? ' Try one Quick Ten on us.' : ''}`}</p>
-        <div class="modes">
-          <button class="mode" data-mode="quick"><span class="mode-ico">⚡</span><div><b>Quick Ten ${trial ? '<span class="free">Free try</span>' : lock}</b>
-            <span>Ten fresh questions, easy to hard, with the final wager.</span>${st.bestQuick ? `<em>Best ${fmt(st.bestQuick)}</em>` : ''}</div></button>
-          <button class="mode" data-mode="survival"><span class="mode-ico">❤️</span><div><b>Survival ${premium ? '' : state.freeSurvivalDay !== today ? '<span class="free">Free today</span>' : lock}</b>
-            <span>Three lives at the table. It gets harder the longer you last.${premium ? '' : ` Survive ${FREE_DAY_TARGET} to win a free day of Unlimited.`}</span>${st.bestSurvival ? `<em>Record ${st.bestSurvival} right</em>` : ''}</div></button>
-          <button class="mode" data-mode="category"><span class="mode-ico">🎯</span><div><b>Pick a topic ${lock}</b>
-            <span>Ten questions from one of ${IDX.cats.length} categories.</span></div></button>
-        </div>
+        <h2 class="hub-title">${premium ? 'Pick your game.' : 'Ten a day is free. The rest is Unlimited.'}</h2>
+        <p class="lede">${premium ? `${fmt(IDX.n)} questions, ${HUB_MODES.length} ways to play.` : `Every mode below, all year round, for ${PRICE}. Cancel any time.`}</p>
+        <div class="modes">${HUB_MODES.map(([id, ico, name, desc]) => `
+          <button class="mode" data-mode="${id}"><span class="mode-ico">${icon(ico)}</span><div><b>${name}${premium ? '' : `<span class="lock">${icon('lock')}</span>`}</b>
+            <span>${desc}</span>${best[id] ? `<em>${best[id]}</em>` : ''}</div></button>`).join('')}</div>
         ${premium ? '' : `<button class="go" id="btn-unlock">Unlock Unlimited · ${PRICE}</button>`}
         <button class="ghost" id="btn-today">Back to today</button>
       </section>`;
     screen.querySelector('.modes').addEventListener('click', (e) => {
       const b = e.target.closest('[data-mode]');
       if (!b) return;
-      if (b.dataset.mode === 'category') return isPremium() ? go('cats') : openPaywall();
-      startExtra(b.dataset.mode);
+      const m = b.dataset.mode;
+      if (!needPremium((HUB_MODES.find((x) => x[0] === m) || [])[2])) return;
+      if (m === 'category') return go('cats');
+      if (m === 'quick' || m === 'survival' || m === 'typeit') return startExtra(m);
+      go(m);
     });
-    if (!premium) $('btn-unlock').addEventListener('click', openPaywall);
+    if (!premium) $('btn-unlock').addEventListener('click', () => openPaywall());
     $('btn-today').addEventListener('click', () => go('run', state.run));
+  }
+  // True for Unlimited players; everyone else sees the paywall.
+  function needPremium(what) {
+    if (isPremium()) return true;
+    openPaywall(what);
+    return false;
   }
 
   function renderCats() {
@@ -1174,23 +1307,20 @@
   }
 
   async function startExtra(mode, cat) {
-    const premium = isPremium();
-    const freeSurvival = !premium && mode === 'survival' && state.freeSurvivalDay !== today;
-    const trial = (!premium && !state.trialUsed && mode === 'quick') || freeSurvival;
-    if (!premium && !trial) return openPaywall();
+    if (!needPremium()) return;
     if (!BANK) {
       toast('Loading questions…', 1200);
       try { await loadBank(); } catch { toast("Couldn't load the questions. Check your connection and try again.", 3000); return; }
     }
-    if (freeSurvival) { state.freeSurvivalDay = today; toast(`❤️ Your free Survival game today. Survive ${FREE_DAY_TARGET} for a free day of Unlimited!`, 3000); }
-    else if (trial) { state.trialUsed = true; toast('⚡ Your free Unlimited round. Enjoy!', 2200); }
-    const extra = { trial };
+    const extra = {};
     let ids = [];
     if (mode === 'quick') ids = quickIds();
+    else if (mode === 'typeit') ids = typeIds();
     else if (mode === 'category') { ids = categoryIds(cat); extra.cat = cat; extra.catName = IDX.cats[cat]; }
     state.extra = newRun(mode, ids, extra);
     view = 'run';
     run = state.extra;
+    stage('seat', true, true);
     sfx('tick');
     renderHeader();
     beginQuestion();
@@ -1297,6 +1427,7 @@
 
   async function startDaily() {
     sfx('tick');
+    stage('seat', true, true);
     if (ONLINE && !run.offline) {
       const btn = $('btn-start');
       if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
@@ -1534,8 +1665,8 @@
   }
 
   // ---------- Social and events: share cards, challenges, duels, leagues, advent quiz, pub quiz, missions ----------
-  // Duels, the advent quiz and Pub Quiz Night are free for everyone: they bring friends in.
-  const FREE_MODES = ['duel', 'advent', 'pub'];
+  // Duels, the advent quiz and Pub Quiz Night (all part of Unlimited).
+  const FREE_MODES = ['duel', 'advent', 'pub']; // modes with their own leaderboard handling (all need Unlimited)
   const SITE = (SHARE_URL || location.origin + location.pathname.replace(/[^/]*$/, '')).replace(/\/$/, '');
   const linkTo = (q) => `${SITE}/?${q}`;
   const myName = () => (online.me && online.me.name) || '';
@@ -1551,6 +1682,7 @@
     return askName();
   }
   function startRun(mode, ids, extra) {
+    stage('seat', true, true);
     Music.festive = mode === 'advent' || isXmas();
     stage('season', mode === 'advent' || isXmas() ? 'xmas' : null);
     state.extra = newRun(mode, ids, Object.assign({ free: true }, extra));
@@ -1746,6 +1878,7 @@
   // ---- Missions: three a day, for XP and a streak shield.
   const MISSIONS = {
     right15: ['✅', 'Answer 15 questions right', 15],
+    right8: ['✅', 'Get 8 or more right in the daily ten', 8],
     fast3: ['⚡', 'Answer 3 right in under 5 seconds', 3],
     combo5: ['🔥', 'Hit a 5-answer combo', 1],
     rounds2: ['🔁', 'Finish 2 rounds of any kind', 2],
@@ -1755,9 +1888,14 @@
     share: ['📣', 'Share a result or challenge a friend', 1],
     league: ['👥', 'Check a league table', 1],
   };
+  const MISSION_ICON = { right15: 'check', right8: 'check', fast3: 'bolt', combo5: 'flame', rounds2: 'infinity', duel: 'swords', score6k: 'trophy', nolife: 'shield', share: 'share', league: 'users' };
+  const FREE_MISSIONS = ['fast3', 'combo5', 'nolife', 'share', 'right8', 'score6k'];
   function missionsToday() {
-    if (!state.missions || state.missions.day !== today) {
-      state.missions = { day: today, ids: shuffled(Object.keys(MISSIONS), today * 977 + 3).slice(0, 3), prog: {}, claimed: false };
+    const premium = isPremium();
+    if (!state.missions || state.missions.day !== today || state.missions.premium !== premium) {
+      const pool = premium ? Object.keys(MISSIONS).filter((id) => id !== 'right8') : FREE_MISSIONS;
+      const keep = state.missions && state.missions.day === today ? state.missions.prog : {};
+      state.missions = { day: today, premium, ids: shuffled(pool, today * 977 + 3).slice(0, 3), prog: keep, claimed: false };
     }
     return state.missions;
   }
@@ -1782,10 +1920,10 @@
   }
   function missionsHTML() {
     const m = missionsToday(), done = m.ids.filter((x) => (m.prog[x] || 0) >= MISSIONS[x][2]).length;
-    return `<div class="missions"><div class="m-head"><b>🎯 Today's missions</b><span>${done}/3 · finish all 3 for a 🛡️ streak shield</span></div>
+    return `<div class="missions"><div class="m-head"><b>Today's missions</b><span>${done}/3 · finish all 3 for a 🛡️ streak shield</span></div>
       ${m.ids.map((id) => {
         const [ico, text, goal] = MISSIONS[id], p = Math.min(goal, m.prog[id] || 0);
-        return `<div class="m-row ${p >= goal ? 'done' : ''}"><i>${p >= goal ? '✓' : ico}</i><span>${text}</span><em>${goal > 1 ? `${p}/${goal}` : p >= goal ? 'Done' : ''}</em><u style="width:${(p / goal) * 100}%"></u></div>`;
+        return `<div class="m-row ${p >= goal ? 'done' : ''}"><i>${p >= goal ? icon('check') : icon(MISSION_ICON[id] || 'target')}</i><span>${text}</span><em>${goal > 1 ? `${p}/${goal}` : p >= goal ? 'Done' : ''}</em><u style="width:${(p / goal) * 100}%"></u></div>`;
       }).join('')}</div>`;
   }
 
@@ -1858,6 +1996,7 @@
     });
   }
   async function newDuel() {
+    if (!needPremium('Duels')) return;
     if (!ONLINE) return toast('Duels need an internet connection');
     try {
       if (!(await ensureName())) return;
@@ -1868,6 +2007,7 @@
     } catch (e) { toast(errText(e), 2800); }
   }
   async function playDuel(d) {
+    if (!needPremium('Duels')) return;
     try {
       if (!(await ensureName())) return;
       await loadBank();
@@ -1942,7 +2082,7 @@
   }
   async function renderDuels() {
     lobby();
-    screen.innerHTML = `<section class="hub social"><div class="eyebrow">1v1 duels · free</div>
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">1v1 duels · Unlimited</div>
       <h2 class="hub-title">Duel a friend.</h2>
       <p class="lede">Play ten questions, then send the link. Your friend plays the same ten. Higher score wins.</p>
       <button class="go" id="btn-new-duel">⚔️ Start a new duel</button>
@@ -1986,6 +2126,7 @@
     const fail = (e) => { if ($('lg-error')) $('lg-error').textContent = errText(e); };
     $('lg-create').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!needPremium('Leagues')) return;
       try {
         if (!(await ensureName())) return;
         const l = await call('league_create', { p_name: $('lg-name').value });
@@ -1995,6 +2136,7 @@
     });
     $('lg-join').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!needPremium('Leagues')) return;
       try {
         if (!(await ensureName())) return;
         const l = await call('league_join', { p_code: $('lg-code').value });
@@ -2052,6 +2194,7 @@
       <button class="ghost" id="btn-back">Home</button></section>`;
     bindBack();
     if ($('btn-join-league')) $('btn-join-league').addEventListener('click', async () => {
+      if (!needPremium('Leagues')) return;
       try {
         if (!(await ensureName())) return;
         await call('league_join', { p_code: l.code });
@@ -2151,6 +2294,7 @@
     return ids;
   }
   async function startPub(preview) {
+    if (!needPremium('Pub Quiz Night')) return;
     const p = pubInfo();
     if (!BANK) { toast('Loading questions…', 1200); try { await loadBank(); } catch { return toast("Couldn't load the questions. Check your connection."); } }
     if (!preview) {
@@ -2168,7 +2312,7 @@
       <h2 class="hub-title">🍺 Pub Quiz Night</h2>
       ${p.live ? `<div class="live-pill"><i></i>LIVE NOW · ends in ${inWords(p.endsIn)}</div>`
         : `<div class="countdown-big"><span>Doors open in</span><b>${inWords(p.until)}</b></div>`}
-      <p class="lede">Fifteen questions, the same for everyone, with a live leaderboard. One go each. Free for everyone.</p>
+      <p class="lede">Fifteen questions, the same for everyone, with a live leaderboard. One go each. Part of Unlimited.</p>
       ${p.live ? (played ? `<p class="fine">You've played tonight: <b>${fmt(state.pubPlayed[p.event])}</b> points.</p>` : '<button class="go" id="btn-pub-play">🍺 Play tonight\'s quiz</button>')
         : `<button class="go" id="btn-pub-cal">📅 Remind me on Fridays</button>${isPremium() ? '<button class="ghost" id="btn-pub-practice">Practice round (not counted)</button>' : ''}`}
       ${p.live ? '<div class="vs-head">Live leaderboard</div><div id="pub-board"><p class="fine">Loading…</p></div>' : ''}
@@ -2191,6 +2335,7 @@
     return { openTo, before, over: !inDec && !before, owner, untilStart: Math.max(0, Math.floor((start - Date.now()) / 1000)) };
   }
   async function startAdvent(door) {
+    if (!needPremium('The advent quiz')) return;
     const a = adventInfo(), preview = door > a.openTo;
     if (preview && !a.owner) return toast(`Door ${door} opens on ${door} December`);
     if (!preview && state.advent && state.advent[door] != null) return toast(`You've opened door ${door}. Come back for the next one!`);
@@ -2208,7 +2353,7 @@
       return `<button class="door ${cls}" data-door="${n}" ${!open && !played && !a.owner ? 'aria-disabled="true"' : ''}>
         <b>${n}</b><span>${played ? fmt(done[n]) : open ? 'Open me' : '🔒'}</span></button>`;
     }).join('');
-    screen.innerHTML = `<section class="hub social advent"><div class="eyebrow">1 to 24 December · free for everyone</div>
+    screen.innerHTML = `<section class="hub social advent"><div class="eyebrow">1 to 24 December · Unlimited</div>
       <h2 class="hub-title">🎄 The TenFold Advent Quiz</h2>
       ${a.before ? `<div class="countdown-big"><span>The first door opens in</span><b>${inWords(a.untilStart)}</b></div>` : ''}
       <p class="lede">A new door every day with five Christmas questions. Missed one? Late doors stay open all December. Open all 24 for the 🎄 badge.</p>
@@ -2223,13 +2368,13 @@
 
   // ---- The home screen's extras
   function featuresHTML() {
-    const p = pubInfo(), a = adventInfo();
+    const p = pubInfo(), a = adventInfo(), lk = isPremium() ? '' : ` ${icon('lock', 'dim')}`;
     const adventSub = a.before ? `Starts 1 Dec · ${inWords(a.untilStart)}` : a.over ? 'See you next Christmas' : `Door ${a.openTo} is open!`;
     return `<div class="features">
-      <button class="feat" data-feat="duels"><i>⚔️</i><b>Duel a friend</b><span>Same ten questions · free</span></button>
-      <button class="feat" data-feat="leagues"><i>👥</i><b>Leagues</b><span>Weekly table with friends</span></button>
-      <button class="feat xmas" data-feat="advent"><i>🎄</i><b>Advent quiz</b><span>${adventSub}</span></button>
-      <button class="feat pubf ${p.live ? 'is-live' : ''}" data-feat="pub"><i>🍺</i><b>Pub Quiz Night</b><span>${p.live ? '● LIVE NOW' : `Fri 8pm · in ${inWords(p.until)}`}</span></button>
+      <button class="feat" data-feat="duels"><i>${icon('swords')}</i><b>Duel a friend${lk}</b><span>Same ten questions, head to head</span></button>
+      <button class="feat" data-feat="leagues"><i>${icon('users')}</i><b>Leagues${lk}</b><span>Weekly table with friends</span></button>
+      <button class="feat xmas" data-feat="advent"><i>${icon('gift')}</i><b>Advent quiz${lk}</b><span>${adventSub}</span></button>
+      <button class="feat pubf ${p.live ? 'is-live' : ''}" data-feat="pub"><i>${icon('glass')}</i><b>Pub Quiz Night${lk}</b><span>${p.live ? '● LIVE NOW' : `Fri 8pm · in ${inWords(p.until)}`}</span></button>
     </div>`;
   }
   function bindFeatures() {
@@ -2483,7 +2628,9 @@
   }
 
   // ---------- Unlimited: paywall and unlock codes ----------
-  function openPaywall() {
+  function openPaywall(what) {
+    hideModals();
+    $('pay-reason').textContent = what ? `${what} is part of TenFold Unlimited.` : 'Your daily ten stays free. Everything else is Unlimited.';
     $('pay-price').textContent = PRICE;
     $('pay-count').textContent = fmt(IDX.n);
     $('modal-pay').hidden = false;
@@ -2562,11 +2709,27 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return hideModals();
     if (document.querySelector('.modal:not([hidden])') || e.ctrlKey || e.metaKey || view !== 'run') return;
+    if (e.target && e.target.closest && e.target.closest('input, textarea')) return;
     if (run.phase === 'q' && run.cur) {
       const k = '1234'.indexOf(e.key) >= 0 ? '1234'.indexOf(e.key) : 'abcd'.indexOf(e.key.toLowerCase());
       if (k >= 0 && !run.cur.removed.includes(k)) answer(k);
     }
   });
+
+  // ---------- For the extra modes in modes.js ----------
+  function addXP(n) {
+    const before = levelInfo(state.stats.xp).lvl;
+    state.stats.xp += Math.max(0, Math.round(n));
+    if (levelInfo(state.stats.xp).lvl > before) setTimeout(() => toast(`⬆️ Level up! ${levelInfo(state.stats.xp).name}`, 2600), 900);
+    renderHeader();
+    save();
+    syncProgress();
+  }
+  window.TF = {
+    state, save, go, render, toast, sfx, buzz, confetti, needPremium, stage, hostSay, today, fmt, esc, icon, initOnline, call,
+    ONLINE, errText, ensureName, missionEvent, renderHeader, shuffled, rng, lobby, back, addXP, Music, sameAnswer, norm,
+    shareLink, linkTo, SITE, views: SOCIAL_VIEWS, labels: VIEW_LABEL, screen, get view() { return view; }, isPremium,
+  };
 
   // ---------- Boot ----------
   applySettings();
@@ -2587,7 +2750,7 @@
   renderAccount();
   // Pick an unfinished Unlimited round back up after a reload.
   const ex = state.extra;
-  if (ex && ex.status === 'playing' && ex.day === today && (isPremium() || ex.trial || ex.free) && state.run.status !== 'playing') run = ex;
+  if (ex && ex.status === 'playing' && ex.day === today && isPremium() && state.run.status !== 'playing') run = ex;
   if (ONLINE && state.run.online && state.run.status === 'playing') {
     // An online daily in progress: the server has the clock, so ask it where we are.
     screen.innerHTML = '<section class="hub"><div class="eyebrow">Reconnecting</div><h2 class="hub-title">Back to your round…</h2></section>';
