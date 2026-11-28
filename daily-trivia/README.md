@@ -9,6 +9,8 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
   to every answer. Built with Three.js (`public/stage.js`); if WebGL or the library isn't available the game stays 2D.
 - **Mystery cases**: before question 10 you pick one of four cases hiding 25%, 50%, 75% or 100% of your score.
   Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
+- **Host voice**: an Irish host recorded as audio clips (`public/voice/`). His lines are in `public/host-lines.js`;
+  after changing them, re-record with `tools/voice/make_voice.py` (setup steps at the top of that file).
 - **Lifelines** (once per day each): 50:50, Freeze the clock, Double or nothing.
 - **Rankings**: today, this week, all time and streaks, plus your rank after every daily.
 - Shareable results, answer review, sound and vibration, light theme, installable offline web app.
@@ -96,4 +98,6 @@ the daily schedule, so run the new `supabase/02_`–`05_` files in Supabase righ
 ### Licences
 - OpenTriviaQA questions: CC BY-SA 4.0. The adapted questions in `public/questions.js` and `supabase/02_`–`05_` are therefore also CC BY-SA 4.0,
   and the game must credit the source (it does, in How to play). Selling the game is allowed.
+- Host voice (`public/voice/`): synthesised with the Coqui TTS VITS model (MPL 2.0 code; the VCTK VITS model is
+  listed as Apache 2.0) trained on the CSTR VCTK corpus (CC BY 4.0), Irish speaker p298. Credited in How to play and the terms.
 - Country data: ODbL 1.0 (mledoze/countries). Element data: ISC (periodic-table).

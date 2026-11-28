@@ -447,37 +447,60 @@
     syncStage();
     if (view === 'run' && run.status === 'intro') hostGreet();
   });
-  let voiceReady = null;
-  function pickVoice() {
-    if (voiceReady !== null || !window.speechSynthesis) return voiceReady;
-    const vs = speechSynthesis.getVoices();
-    if (!vs.length) return null;
-    voiceReady = vs.find((v) => /en-GB/i.test(v.lang) && /male|daniel|arthur|george/i.test(v.name))
-      || vs.find((v) => /^en/i.test(v.lang)) || vs[0];
-    return voiceReady;
-  }
+  // The host's voice: recorded clips (voice/<id>.mp3, made from host-lines.js) played through Web Audio.
+  const HOST = window.HOST_LINES || {};
+  const Voice = (() => {
+    const cache = new Map();
+    let src = null, gain = null, token = 0;
+    const ctx = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); return ac; } catch { return null; } };
+    function load(id) {
+      if (!cache.has(id)) {
+        const c = ctx();
+        const p = fetch(`voice/${id}.mp3`)
+          .then((r) => { if (!r.ok) throw new Error(`voice ${r.status}`); return r.arrayBuffer(); })
+          .then((buf) => new Promise((res, rej) => c.decodeAudioData(buf, res, rej)));
+        p.catch(() => cache.delete(id));
+        cache.set(id, p);
+      }
+      return cache.get(id);
+    }
+    return {
+      preload(ids) { if (state.settings.voice && ctx()) ids.forEach((id) => HOST[id] && load(id).catch(() => {})); },
+      stop() { token++; try { if (src) src.stop(); } catch { /* already stopped */ } src = null; },
+      async play(id, onStart) {
+        const c = ctx();
+        if (!c || !HOST[id]) return;
+        if (c.state === 'suspended') c.resume().catch(() => {});
+        const mine = ++token;
+        let buf;
+        try { buf = await load(id); } catch { return; }
+        if (mine !== token || c.state !== 'running' || document.hidden) return;
+        try { if (src) src.stop(); } catch { /* already stopped */ }
+        if (!gain) { gain = c.createGain(); gain.gain.value = 1; gain.connect(c.destination); }
+        src = c.createBufferSource();
+        src.buffer = buf;
+        src.connect(gain);
+        src.start();
+        onStart(buf.duration * 1000);
+      },
+    };
+  })();
   let bubbleTimer = null;
-  // The host says a line: a speech bubble over the table, his mouth moves, and the phone reads it out.
-  function hostSay(text) {
+  // The host says a line: a speech bubble over the table, his mouth moves, and his recorded voice plays.
+  function hostSay(id, display) {
     if (!(window.Stage && window.Stage.ok)) return;
-    const ms = Math.max(1400, text.length * 62);
+    const text = display || HOST[id] || '';
+    if (!text) return;
     const b = $('host-bubble');
+    const showFor = (ms) => { clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => (b.hidden = true), ms + 900); };
+    const est = Math.max(1400, text.length * 62);
     b.textContent = text;
     b.hidden = false;
     b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
-    clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(() => (b.hidden = true), ms + 900);
-    stage('talk', ms);
-    if (state.settings.voice && window.speechSynthesis && !document.hidden) {
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        const v = pickVoice(); if (v) u.voice = v;
-        u.rate = 1.06; u.pitch = 0.92; u.volume = 1;
-        speechSynthesis.speak(u);
-        Music.duck(ms + 400);
-      } catch { /* voice is optional */ }
-    }
+    showFor(est);
+    if (!state.settings.voice) { Voice.stop(); stage('talk', est); return; }
+    stage('talk', Math.min(est, 600));
+    Voice.play(id, (ms) => { stage('talk', ms); showFor(Math.max(est, ms)); Music.duck(ms + 300); });
   }
   const pickLine = (lines) => lines[Math.floor(Math.random() * lines.length)];
   let greeted = false;
@@ -485,9 +508,9 @@
     if (greeted || !(window.Stage && window.Stage.ok)) return;
     greeted = true;
     const name = online.me && online.me.name ? `, ${online.me.name}` : '';
-    hostSay(state.stats.played ? `Welcome back to the table${name}. Ten questions. One shot. Ready?` : `Welcome to TenFold${name}. Take a seat. Ten questions, one shot.`);
+    const id = state.stats.played ? 'greetBack' : 'greetNew';
+    hostSay(id, name && HOST[id] ? HOST[id].replace(/^(Welcome to TenFold|Ah, you're back)/, `$1${name}`) : undefined);
   }
-  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { voiceReady = null; pickVoice(); };
 
   // ---------- Header / level ----------
   function levelInfo(xp) {
@@ -603,7 +626,8 @@
   function renderQuestion() {
     stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
     stage('lives', run.mode === 'survival' ? run.lives : null);
-    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay(run.mode === 'survival' ? 'Welcome to the Survival table. Three lives. It only gets harder.' : 'First question. Good luck.'); }
+    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay(run.mode === 'survival' ? 'firstSurvival' : 'firstDaily'); }
+    if (run.i === 0) Voice.preload(['hot1', 'hot2', 'hot3', 'miss1', 'miss2', 'miss3', 'miss4', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
     Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
     const nextMult = comboMult(run.combo + 1);
@@ -783,8 +807,8 @@
     comboEl.textContent = comboText();
     comboEl.classList.toggle('on', run.combo >= 2);
     stage('react', ok ? 'right' : 'wrong');
-    if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(pickLine([`${run.combo} in a row!`, `That's ${run.combo} straight. Don't stop now.`, 'On fire!']));
-    else if (!ok && Math.random() < 0.5) hostSay(pickLine(['Ooh. Not that one.', 'Unlucky.', "So close.", 'Shake it off.']));
+    if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(HOST[`combo${run.combo}`] && Math.random() < 0.6 ? `combo${run.combo}` : pickLine(['hot1', 'hot2', 'hot3']));
+    else if (!ok && Math.random() < 0.5) hostSay(pickLine(['miss1', 'miss2', 'miss3', 'miss4']));
     if (run.mode === 'survival' && ok) survivalMilestone();
     if (ok) {
       sfx('right'); buzz(25);
@@ -819,7 +843,8 @@
       </section>`;
     stage('mood', 'final');
     stage('showCases');
-    hostSay(pickLine([`Final question. ${q.cat}. Pick a case.`, `Here we go. Four cases. One of them is everything. Choose.`]));
+    const catLine = `cat${IDX.cats.indexOf(q.cat)}`;
+    hostSay(HOST[catLine] && Math.random() < 0.5 ? catLine : 'final');
     $('cases').addEventListener('click', (e) => { const b = e.target.closest('[data-case]'); if (b) pickCase(+b.dataset.case); });
   }
   let picking = false;
@@ -856,7 +881,7 @@
     const btns = [...screen.querySelectorAll('.case')];
     const show = (k) => { const b = btns[k]; if (!b) return; b.classList.add('open'); if (k === i) b.classList.add('mine'); b.querySelector('em').textContent = `${Math.round(fracs[k] * 100)}%`; };
     show(i);
-    hostSay(frac === 1 ? "It's everything! All in on the last question." : frac === 0.25 ? 'Twenty-five percent. Playing it safe.' : `${Math.round(frac * 100)} percent on the line.`);
+    hostSay(`case${Math.round(frac * 100)}`);
     setTimeout(() => btns.forEach((b, k) => k !== i && show(k)), 900);
     await Promise.all([stage('openCase', i, fracs) || null, new Promise((r) => setTimeout(r, 2300))]);
     picking = false;
@@ -868,20 +893,20 @@
   // Survival: harder questions as you go, and a free day of Unlimited at the target.
   function survivalMilestone() {
     const right = run.answers.filter((a) => a.ok).length;
-    if (right === 5) hostSay('Five down. The questions get tougher from here.');
-    if (right === 15 && !run.wonFreeDay) hostSay('Fifteen! Halfway there. Now the hard ones.');
-    if (right === FREE_DAY_TARGET - 5 && !run.wonFreeDay) hostSay('Five more to go. Steady now.');
+    if (right === 5) hostSay('surv5');
+    if (right === 15 && !run.wonFreeDay) hostSay('surv15');
+    if (right === FREE_DAY_TARGET - 5 && !run.wonFreeDay) hostSay('surv25');
     if (right === FREE_DAY_TARGET && !run.wonFreeDay) {
       run.wonFreeDay = true;
       const sub = state.premium && !state.premium.until;
       if (sub) {
         if (state.stats.shields < 2) { state.stats.shields++; toast(`🛡️ ${FREE_DAY_TARGET} survived! You earned a streak shield`, 3000); }
-        hostSay("Thirty! That's a streak shield for you.");
+        hostSay('shield');
       } else {
         state.premium = { role: 'freeday', until: Date.now() + 24 * 3600 * 1000 };
         renderPremium();
         toast(`🎉 ${FREE_DAY_TARGET} survived! You won 24 hours of free Unlimited`, 3500);
-        hostSay("Thirty! You've just won a free day of Unlimited!");
+        hostSay('freeDay');
       }
       save();
       syncProgress();
@@ -958,6 +983,7 @@
     stage('mood', 'done'); stage('lives', null); stage('hideCases');
     const st = state.stats, r = run, daily = r.mode === 'daily', survival = r.mode === 'survival';
     const correct = r.answers.filter((a) => a.ok).length;
+    if (fresh) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect' : 'doneDaily');
     const avg = st.played ? st.total / st.played : 0;
     let compare = '';
     if (r.newBest) compare = survival ? `New Survival record! Your old best was <b>${r.prevBest}</b> right.` : `You beat your old best of <b>${fmt(r.prevBest)}</b>.`;
@@ -1738,7 +1764,7 @@
     state.settings.music = e.target.checked; save();
     if (e.target.checked) Music.start(); else Music.stop();
   });
-  $('set-voice').addEventListener('change', (e) => { state.settings.voice = e.target.checked; save(); if (!e.target.checked && window.speechSynthesis) speechSynthesis.cancel(); });
+  $('set-voice').addEventListener('change', (e) => { state.settings.voice = e.target.checked; save(); if (!e.target.checked) Voice.stop(); });
   ['sound', 'haptics', 'light'].forEach((k) => $('set-' + k).addEventListener('change', (e) => {
     state.settings[k] = e.target.checked; save(); applySettings();
   }));
