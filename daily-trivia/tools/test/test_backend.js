@@ -134,6 +134,24 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   lb = await as(A, 'select leaderboard($1,$2,$3)', ['day', day, 1]);
   ok(lb.rows.length === 1 && lb.total === 2, 'the limit caps the rows but not the total');
 
+  console.log('Mystery cases (08_cases.sql)');
+  const C = await newUser();
+  await as(C, 'select set_player_name($1)', ['Casey']);
+  for (let slot = 0; slot < 9; slot++) {
+    await as(C, 'select daily_state($1)', [day]);
+    await as(C, 'select daily_answer($1,$2,$3)', [day, slot, await correctOf(day, slot)]);
+  }
+  s = await as(C, 'select daily_state($1)', [day]);
+  ok(s.status === 'wager', 'reaching question 10 asks for a case');
+  await fails(as(C, 'select daily_open_case($1,$2)', [day, 4]), /four cases/, 'only cases 1 to 4 can be picked');
+  const opened = await as(C, 'select daily_open_case($1,$2)', [day, 2]);
+  ok(JSON.stringify([...opened.cases].map(Number).sort()) === JSON.stringify([0.25, 0.5, 0.75, 1]), 'the four cases hold 25, 50, 75 and 100%');
+  ok(Number(opened.fraction) === Number(opened.cases[2]), 'you get what is in the case you picked');
+  ok(opened.state.wager === Math.round(s.score * Number(opened.fraction)), `the wager is that share of the score (${opened.state.wager} of ${s.score})`);
+  await fails(as(C, 'select daily_open_case($1,$2)', [day, 1]), /No wager/, 'a second case cannot be opened');
+  s = await as(C, 'select daily_state($1)', [day]);
+  ok(s.status === 'playing' && s.slot === 9 && s.question.time_left > 19, 'the final question is served after the reveal, with a full clock');
+
   console.log(`\n${passed} checks passed`);
   await db.end();
 })().catch(async (e) => { console.error('\nFAILED:', e.message); await db.end(); process.exit(1); });

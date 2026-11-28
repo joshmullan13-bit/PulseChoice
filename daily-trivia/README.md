@@ -5,7 +5,10 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
 
 - **Speed bonus**: up to +50% points for answering fast (20 s per question; the clock keeps running if you leave).
 - **Combos**: consecutive right answers multiply points ×1.2 → ×1.5 → ×2 → ×2.5.
-- **Final wager**: before question 10 you see its category and bet 0 / 25 / 50 / 100% of your score.
+- **3D game show**: a host sits you at a lit table, talks you through the round (speech bubbles and voice), and reacts
+  to every answer. Built with Three.js (`public/stage.js`); if WebGL or the library isn't available the game stays 2D.
+- **Mystery cases**: before question 10 you pick one of four cases hiding 25%, 50%, 75% or 100% of your score.
+  Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
 - **Lifelines** (once per day each): 50:50, Freeze the clock, Double or nothing.
 - **Rankings**: today, this week, all time and streaks, plus your rank after every daily.
 - Shareable results, answer review, sound and vibration, light theme, installable offline web app.
@@ -36,7 +39,7 @@ close that gap, at the cost of Unlimited losing those questions.
 If the server can't be reached, players can play the daily offline; that round isn't ranked.
 
 ### Tests
-- `tools/test/test_backend.js`: 43 checks of the database rules against a local PostgreSQL with
+- `tools/test/test_backend.js`: 50 checks of the database rules against a local PostgreSQL with
   `tools/test/supabase_shim.sql` (a stand-in for Supabase's auth schema and roles) and `supabase/*.sql` loaded.
 - `tools/test/fake_supabase.js`: a small stand-in for the Supabase API on top of that database, so the real app
   (with the real Supabase client library) can be played end to end in a browser.
@@ -45,7 +48,8 @@ If the server can't be reached, players can play the daily offline; that round i
 - **Daily ten** (free): the same ten questions for everyone, one attempt a day, easy to hard.
 - **Unlimited** ($2.99/month, first Quick Ten free):
   - **Quick Ten**: ten fresh questions with the final wager.
-  - **Survival**: keep answering until you lose three lives; easy for 5, medium until 15, then hard.
+  - **Survival**: keep answering until you lose three lives; easy for 5, medium until 15, then hard. Free players get
+    one free run a day, and surviving 15 questions wins 24 hours of Unlimited (subscribers win a streak shield).
   - **Pick a topic**: ten questions from one of 23 categories (flags, capitals, movies, science, ...).
 - **Progress**: daily streak and shields, XP levels, 20 badges, personal bests per mode, accuracy.
 - Players can report a bad question from the answer review; it's hidden for them, and Settings can copy the list.

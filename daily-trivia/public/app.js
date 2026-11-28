@@ -130,7 +130,7 @@
 
   // ---------- Persistence ----------
   const defaults = () => ({
-    settings: { sound: true, haptics: true, light: false, music: true },
+    settings: { sound: true, haptics: true, light: false, music: true, voice: true },
     stats: {
       played: 0, total: 0, best: 0, cur: 0, max: 0, xp: 0, shields: 0, lastPlayedDay: null, checkedDay: null, history: [],
       rounds: 0, bestQuick: 0, bestSurvival: 0, answered: 0, right: 0, flagsRight: 0,
@@ -161,7 +161,9 @@
   if (!state.run || state.run.day !== today || !state.run.ids) {
     state.run = Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro' });
   }
-  const isPremium = () => !!state.premium;
+  // Unlimited: an owner/subscriber code, or a 24-hour free day won at the Survival table.
+  const isPremium = () => !!state.premium && (!state.premium.until || state.premium.until > Date.now());
+  const FREE_DAY_TARGET = 15;
 
   let run = state.run;
   let view = 'run'; // 'run' | 'hub' | 'cats'
@@ -367,6 +369,13 @@
         energy = Math.max(0, Math.min(1, e));
         if (filt) filt.frequency.setTargetAtTime(500 + energy * energy * 7000, ctx.currentTime, 0.4);
       },
+      // Turn the music down while the host is talking.
+      duck(ms) {
+        if (!playing) return;
+        out.gain.setTargetAtTime(0.07, ctx.currentTime, 0.15);
+        clearTimeout(this._duck);
+        this._duck = setTimeout(() => { if (playing) out.gain.setTargetAtTime(0.22, ctx.currentTime, 0.5); }, ms);
+      },
       get playing() { return playing; },
     };
   })();
@@ -415,6 +424,71 @@
     })(start);
   }
 
+  // ---------- 3D stage and host ----------
+  // stage.js draws the table, host and cases behind the HTML game. Every call is optional: without
+  // WebGL (or before the 3D library has loaded) the game plays exactly as before in 2D.
+  function stage(fn, ...args) {
+    try { if (window.Stage && window.Stage.ok) return window.Stage[fn](...args); } catch { /* the game never depends on it */ }
+    return undefined;
+  }
+  // Bring the stage in line with whatever screen is showing (used when it finishes loading).
+  function syncStage() {
+    if (view !== 'run') { stage('mood', 'lobby'); stage('lives', null); stage('hideCases'); return; }
+    stage('lives', run.mode === 'survival' && run.status === 'playing' ? run.lives : null);
+    if (run.status === 'done') stage('mood', 'done');
+    else if (run.status !== 'playing') stage('mood', 'lobby');
+    else if (run.phase === 'wager') { stage('mood', 'final'); stage('showCases'); }
+    else stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
+  }
+  const survivalHeat = () => (run.mode === 'survival' ? Math.min(1, run.answers.length / 25) : 0);
+  window.addEventListener('stage-ready', () => {
+    document.body.classList.add('stage-on');
+    stage('onPick', (i) => pickCase(i));
+    syncStage();
+    if (view === 'run' && run.status === 'intro') hostGreet();
+  });
+  let voiceReady = null;
+  function pickVoice() {
+    if (voiceReady !== null || !window.speechSynthesis) return voiceReady;
+    const vs = speechSynthesis.getVoices();
+    if (!vs.length) return null;
+    voiceReady = vs.find((v) => /en-GB/i.test(v.lang) && /male|daniel|arthur|george/i.test(v.name))
+      || vs.find((v) => /^en/i.test(v.lang)) || vs[0];
+    return voiceReady;
+  }
+  let bubbleTimer = null;
+  // The host says a line: a speech bubble over the table, his mouth moves, and the phone reads it out.
+  function hostSay(text) {
+    if (!(window.Stage && window.Stage.ok)) return;
+    const ms = Math.max(1400, text.length * 62);
+    const b = $('host-bubble');
+    b.textContent = text;
+    b.hidden = false;
+    b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => (b.hidden = true), ms + 900);
+    stage('talk', ms);
+    if (state.settings.voice && window.speechSynthesis && !document.hidden) {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const v = pickVoice(); if (v) u.voice = v;
+        u.rate = 1.06; u.pitch = 0.92; u.volume = 1;
+        speechSynthesis.speak(u);
+        Music.duck(ms + 400);
+      } catch { /* voice is optional */ }
+    }
+  }
+  const pickLine = (lines) => lines[Math.floor(Math.random() * lines.length)];
+  let greeted = false;
+  function hostGreet() {
+    if (greeted || !(window.Stage && window.Stage.ok)) return;
+    greeted = true;
+    const name = online.me && online.me.name ? `, ${online.me.name}` : '';
+    hostSay(state.stats.played ? `Welcome back to the table${name}. Ten questions. One shot. Ready?` : `Welcome to TenFold${name}. Take a seat. Ten questions, one shot.`);
+  }
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { voiceReady = null; pickVoice(); };
+
   // ---------- Header / level ----------
   function levelInfo(xp) {
     let lvl = 1, need = 150, rem = xp;
@@ -441,6 +515,7 @@
   function render() {
     cancelAnimationFrame(raf);
     renderHeader();
+    screen.scrollTop = 0;
     try {
       return renderView();
     } catch (e) {
@@ -483,6 +558,8 @@
 
   function renderIntro() {
     Music.energy(0.35);
+    stage('mood', 'lobby'); stage('lives', null); stage('hideCases');
+    setTimeout(hostGreet, 600);
     const st = state.stats;
     const cats = [...new Set(IDX.dcats[today % IDX.dcats.length].map((c) => IDX.cats[c]))];
     const avg = st.played ? st.total / st.played : 0;
@@ -524,6 +601,9 @@
   const isFinal = (r) => r.mode !== 'survival' && r.i === r.ids.length - 1;
 
   function renderQuestion() {
+    stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
+    stage('lives', run.mode === 'survival' ? run.lives : null);
+    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay(run.mode === 'survival' ? 'Welcome to the Survival table. Three lives. It only gets harder.' : 'First question. Good luck.'); }
     Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
     const nextMult = comboMult(run.combo + 1);
@@ -702,6 +782,10 @@
     const comboEl = $('combo');
     comboEl.textContent = comboText();
     comboEl.classList.toggle('on', run.combo >= 2);
+    stage('react', ok ? 'right' : 'wrong');
+    if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(pickLine([`${run.combo} in a row!`, `That's ${run.combo} straight. Don't stop now.`, 'On fire!']));
+    else if (!ok && Math.random() < 0.5) hostSay(pickLine(['Ooh. Not that one.', 'Unlucky.', "So close.", 'Shake it off.']));
+    if (run.mode === 'survival' && ok) survivalMilestone();
     if (ok) {
       sfx('right'); buzz(25);
       if (run.combo >= 2) { comboEl.classList.remove('bump'); void comboEl.offsetWidth; comboEl.classList.add('bump'); }
@@ -721,32 +805,85 @@
     }, ok ? 1100 : 1900);
   }
 
+  // The final wager: four closed cases hiding 25%, 50%, 75% and 100% of your score. You pick one blind.
   function renderWager() {
     const q = currentQ();
-    const opts = [[0, 'Play safe'], [0.25, '25%'], [0.5, '50%'], [1, 'All in']];
     screen.innerHTML = `
       ${pipsHTML()}
       <section class="wager">
-        <div class="eyebrow">Final question · ${TIER_NAME[q.tier]}</div>
-        <h2>The category is ${esc(q.cat)}.</h2>
-        <p>You have <b>${fmt(run.score)}</b> points. How much will you bet on getting it right? Win and you add your bet; miss and you lose it.</p>
-        <div class="wager-opts">
-          ${opts.map(([f, label]) => `<button data-w="${f}" class="${f === 1 ? 'allin' : ''}"><b>${label}</b><span>${f ? '±' + fmt(run.score * f) : 'No risk'}</span></button>`).join('')}
-        </div>
+        <div class="eyebrow">Final question · ${esc(q.cat)}</div>
+        <h2>Pick a case.</h2>
+        <p>One case hides 25% of your <b>${fmt(run.score)}</b> points, one 50%, one 75%, and one <b>everything</b>. Get the last question right and you win that amount; get it wrong and you lose it.</p>
+        <div class="cases" id="cases">${[0, 1, 2, 3].map((i) => `<button class="case" data-case="${i}" aria-label="Case ${i + 1}"><span class="case-ico">💼</span><b>${i + 1}</b><em></em></button>`).join('')}</div>
+        ${window.Stage && window.Stage.ok ? '<p class="fine">Tap a case here or on the table.</p>' : ''}
       </section>`;
-    screen.querySelector('.wager-opts').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-w]');
-      if (!b) return;
-      run.wagerFrac = +b.dataset.w;
-      sfx('wager'); buzz(30);
+    stage('mood', 'final');
+    stage('showCases');
+    hostSay(pickLine([`Final question. ${q.cat}. Pick a case.`, `Here we go. Four cases. One of them is everything. Choose.`]));
+    $('cases').addEventListener('click', (e) => { const b = e.target.closest('[data-case]'); if (b) pickCase(+b.dataset.case); });
+  }
+  let picking = false;
+  async function pickCase(i) {
+    if (picking || run.phase !== 'wager') return;
+    picking = true;
+    screen.querySelectorAll('.case').forEach((b) => (b.disabled = true));
+    sfx('wager'); buzz(30);
+    let fracs, frac;
+    try {
       if (run.online) {
-        screen.querySelectorAll('.wager-opts button').forEach((x) => (x.disabled = true));
-        call('daily_wager', { p_day: today, p_fraction: run.wagerFrac }).then(applyState).catch(onlineError);
-        return;
+        try {
+          const r = await call('daily_open_case', { p_day: today, p_case: i });
+          fracs = r.cases.map(Number); frac = Number(r.fraction);
+        } catch (e) {
+          // Server not updated with the cases function yet: fall back to the older wager call.
+          if (!/daily_open_case|schema cache|Could not find the function/i.test(String(e && e.message))) throw e;
+          fracs = shuffled([0.25, 0.5, 0.75, 1], (Math.random() * 1e9) | 0);
+          if (fracs[i] === 0.75) { const k = (i + 1) % 4; [fracs[i], fracs[k]] = [fracs[k], fracs[i]]; }
+          frac = fracs[i];
+          await call('daily_wager', { p_day: today, p_fraction: frac });
+        }
+      } else {
+        fracs = shuffled([0.25, 0.5, 0.75, 1], (Math.random() * 1e9) | 0);
+        frac = fracs[i];
+        run.wager = Math.round(run.score * frac);
       }
-      run.wager = Math.round(run.score * run.wagerFrac);
-      beginQuestion();
-    });
+    } catch (e) {
+      picking = false;
+      return onlineError(e);
+    }
+    run.wagerFrac = frac;
+    save();
+    const btns = [...screen.querySelectorAll('.case')];
+    const show = (k) => { const b = btns[k]; if (!b) return; b.classList.add('open'); if (k === i) b.classList.add('mine'); b.querySelector('em').textContent = `${Math.round(fracs[k] * 100)}%`; };
+    show(i);
+    hostSay(frac === 1 ? "It's everything! All in on the last question." : frac === 0.25 ? 'Twenty-five percent. Playing it safe.' : `${Math.round(frac * 100)} percent on the line.`);
+    setTimeout(() => btns.forEach((b, k) => k !== i && show(k)), 900);
+    await Promise.all([stage('openCase', i, fracs) || null, new Promise((r) => setTimeout(r, 2300))]);
+    picking = false;
+    stage('hideCases');
+    if (run.online) call('daily_state', { p_day: today }).then(applyState).catch(onlineError);
+    else beginQuestion();
+  }
+
+  // Survival: harder questions as you go, and a free day of Unlimited at the target.
+  function survivalMilestone() {
+    const right = run.answers.filter((a) => a.ok).length;
+    if (right === 5) hostSay('Five down. The questions get tougher from here.');
+    if (right === FREE_DAY_TARGET && !run.wonFreeDay) {
+      run.wonFreeDay = true;
+      const sub = state.premium && !state.premium.until;
+      if (sub) {
+        if (state.stats.shields < 2) { state.stats.shields++; toast('🛡️ 15 survived! You earned a streak shield', 3000); }
+        hostSay("Fifteen! That's a streak shield for you.");
+      } else {
+        state.premium = { role: 'freeday', until: Date.now() + 24 * 3600 * 1000 };
+        renderPremium();
+        toast('🎉 15 survived! You won 24 hours of free Unlimited', 3500);
+        hostSay("Fifteen! You've just won a free day of Unlimited!");
+      }
+      save();
+      syncProgress();
+    }
   }
 
   function finishRun() {
@@ -816,6 +953,7 @@
 
   function renderDone(fresh) {
     Music.energy(0.7);
+    stage('mood', 'done'); stage('lives', null); stage('hideCases');
     const st = state.stats, r = run, daily = r.mode === 'daily', survival = r.mode === 'survival';
     const correct = r.answers.filter((a) => a.ok).length;
     const avg = st.played ? st.total / st.played : 0;
@@ -899,6 +1037,7 @@
   }
 
   function renderHub() {
+    stage('mood', 'lobby'); stage('lives', null); stage('hideCases');
     const st = state.stats, premium = isPremium(), trial = !premium && !state.trialUsed;
     const lock = premium ? '' : '<span class="lock">🔒</span>';
     screen.innerHTML = `
@@ -910,8 +1049,8 @@
         <div class="modes">
           <button class="mode" data-mode="quick"><span class="mode-ico">⚡</span><div><b>Quick Ten ${trial ? '<span class="free">Free try</span>' : lock}</b>
             <span>Ten fresh questions, easy to hard, with the final wager.</span>${st.bestQuick ? `<em>Best ${fmt(st.bestQuick)}</em>` : ''}</div></button>
-          <button class="mode" data-mode="survival"><span class="mode-ico">❤️</span><div><b>Survival ${lock}</b>
-            <span>Three lives. Questions get harder the longer you last.</span>${st.bestSurvival ? `<em>Record ${st.bestSurvival} right</em>` : ''}</div></button>
+          <button class="mode" data-mode="survival"><span class="mode-ico">❤️</span><div><b>Survival ${premium ? '' : state.freeSurvivalDay !== today ? '<span class="free">Free today</span>' : lock}</b>
+            <span>Three lives at the table. It gets harder the longer you last.${premium ? '' : ` Survive ${FREE_DAY_TARGET} to win a free day of Unlimited.`}</span>${st.bestSurvival ? `<em>Record ${st.bestSurvival} right</em>` : ''}</div></button>
           <button class="mode" data-mode="category"><span class="mode-ico">🎯</span><div><b>Pick a topic ${lock}</b>
             <span>Ten questions from one of ${IDX.cats.length} categories.</span></div></button>
         </div>
@@ -946,13 +1085,15 @@
 
   async function startExtra(mode, cat) {
     const premium = isPremium();
-    const trial = !premium && !state.trialUsed && mode === 'quick';
+    const freeSurvival = !premium && mode === 'survival' && state.freeSurvivalDay !== today;
+    const trial = (!premium && !state.trialUsed && mode === 'quick') || freeSurvival;
     if (!premium && !trial) return openPaywall();
     if (!BANK) {
       toast('Loading questions…', 1200);
       try { await loadBank(); } catch { toast("Couldn't load the questions. Check your connection and try again.", 3000); return; }
     }
-    if (trial) { state.trialUsed = true; toast('⚡ Your free Unlimited round. Enjoy!', 2200); }
+    if (freeSurvival) { state.freeSurvivalDay = today; toast(`❤️ Your free Survival game today. Survive ${FREE_DAY_TARGET} for a free day of Unlimited!`, 3000); }
+    else if (trial) { state.trialUsed = true; toast('⚡ Your free Unlimited round. Enjoy!', 2200); }
     const extra = { trial };
     let ids = [];
     if (mode === 'quick') ids = quickIds();
@@ -1266,6 +1407,7 @@
   const BOARD_TABS = [['day', 'Today'], ['week', 'This week'], ['all', 'All time'], ['streak', 'Streaks']];
   let boardTab = 'day';
   function renderBoard() {
+    stage('mood', 'lobby'); stage('lives', null);
     screen.innerHTML = `
       <section class="hub board">
         <div class="eyebrow">Leaderboards · Day #${today + 1}</div>
@@ -1526,6 +1668,7 @@
     $('set-haptics').checked = state.settings.haptics;
     $('set-light').checked = state.settings.light;
     $('set-music').checked = state.settings.music;
+    $('set-voice').checked = state.settings.voice;
   }
 
   // ---------- Unlimited: paywall and unlock codes ----------
@@ -1562,8 +1705,12 @@
   }
   function renderPremium() {
     const p = state.premium;
-    $('premium-status').textContent = p ? (p.role === 'owner' ? '👑 Owner: Unlimited is on' : '∞ Unlimited is on') : `Free plan · Unlimited is ${PRICE}`;
-    $('code-row').hidden = !!p;
+    const on = isPremium();
+    const hrs = p && p.until ? Math.max(1, Math.round((p.until - Date.now()) / 3600000)) : 0;
+    $('premium-status').textContent = !on ? `Free plan · Unlimited is ${PRICE}`
+      : p.role === 'owner' ? '👑 Owner: Unlimited is on'
+      : p.until ? `🎉 Free day of Unlimited: ${hrs} hour${hrs === 1 ? '' : 's'} left` : '∞ Unlimited is on';
+    $('code-row').hidden = on && !p.until;
   }
 
   // ---------- Events ----------
@@ -1589,6 +1736,7 @@
     state.settings.music = e.target.checked; save();
     if (e.target.checked) Music.start(); else Music.stop();
   });
+  $('set-voice').addEventListener('change', (e) => { state.settings.voice = e.target.checked; save(); if (!e.target.checked && window.speechSynthesis) speechSynthesis.cancel(); });
   ['sound', 'haptics', 'light'].forEach((k) => $('set-' + k).addEventListener('change', (e) => {
     state.settings[k] = e.target.checked; save(); applySettings();
   }));

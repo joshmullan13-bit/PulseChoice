@@ -55,6 +55,7 @@
     <main id="screen" class="screen"><div class="splash" aria-label="Loading TenFold"><div class="splash-logo">TenFold<span>.</span></div><div class="splash-bar"><i></i></div></div></main>
   </div>
 
+  <div class="host-bubble" id="host-bubble" role="status" aria-live="polite" hidden></div>
   <div id="toasts" class="toasts" aria-live="assertive"></div>
   <canvas id="confetti" class="confetti"></canvas>
 
@@ -116,6 +117,10 @@
       <label class="setting" for="set-music">
         <div><b>Music</b><span>An EDM soundtrack that builds with your combo</span></div>
         <input type="checkbox" id="set-music" />
+      </label>
+      <label class="setting" for="set-voice">
+        <div><b>Host voice</b><span>The host reads his lines out loud</span></div>
+        <input type="checkbox" id="set-voice" />
       </label>
       <label class="setting" for="set-sound">
         <div><b>Sound effects</b><span>Ticks, chimes and buzzers</span></div>
@@ -205,5 +210,7 @@
   <script src="daily.js" defer></script>
   <link rel="prefetch" href="questions.js" as="script" />
   <script src="app.js" defer></script>
+  <!-- The 3D table and host. Optional: without WebGL the game stays 2D. -->
+  <script type="module" src="stage.js"></script>
 </body>
 </html>
