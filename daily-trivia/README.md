@@ -9,6 +9,10 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
   to every answer. Built with Three.js (`public/stage.js`); if WebGL or the library isn't available the game stays 2D.
 - **Mystery cases**: before question 10 you pick one of four cases hiding 25%, 50%, 75% or 100% of your score.
   Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
+- **Studio production**: soft shadows, studio reflections, glow (bloom) in the studio views, moving-head light beams,
+  a video wall behind the host, confetti cannons for a perfect ten, and game-show beats: a drumroll "final answer?" pause
+  with the lights dropping before every reveal, crowd applause, cheers and "aww"s, musical stings and a heartbeat on the
+  final question. The sounds are synthesised (no audio files). Heavy effects switch off on slow phones, or in Settings.
 - **The card table** (3D): you walk on and sit down, the host holds the question up on a whiteboard, four answer cards are
   dealt to you, and you pick one up to look at it before locking it in. Without WebGL the same game shows as normal buttons.
 - **The daily ten, season 2** (`public/twists.js`, `supabase/11_daily.sql`): from day #3, questions 3, 6 and 9 are twist

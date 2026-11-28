@@ -96,7 +96,7 @@ function start() {
   const suit = new THREE.MeshStandardMaterial({ color: 0x1c2238, roughness: 0.5, metalness: 0.1 });
   const lapelMat = new THREE.MeshStandardMaterial({ color: 0x10131f, roughness: 0.35, metalness: 0.2 });
   const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.7 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe3ad8c, roughness: 0.55, emissive: 0x401408, emissiveIntensity: 0.16 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xdba585, roughness: 0.6, emissive: 0x401408, emissiveIntensity: 0.06 });
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x7a3418, roughness: 0.8 });
   const lipMat = new THREE.MeshStandardMaterial({ color: 0xb4645a, roughness: 0.45 });
   const mouthMat = new THREE.MeshStandardMaterial({ color: 0x3a0d10, roughness: 0.9 });
@@ -418,7 +418,7 @@ function start() {
     const c = document.createElement('canvas'); c.width = 512; c.height = 712;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const g = new THREE.Group();
-    const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, transparent: true });
+    const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, transparent: true });
     const front = new THREE.Mesh(cardGeo, frontMat);
     const back = new THREE.Mesh(cardGeo, backMat); back.rotation.y = Math.PI; back.position.z = -0.002;
     const glowMat = new THREE.MeshBasicMaterial({ color: GREEN.clone(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -452,7 +452,7 @@ function start() {
 
   // Your hands, resting on the table either side of the cards.
   const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3d, roughness: 0.7 });
-  const fpSkin = new THREE.MeshStandardMaterial({ color: 0xd9a383, roughness: 0.55, emissive: 0x3a1408, emissiveIntensity: 0.12 });
+  const fpSkin = new THREE.MeshStandardMaterial({ color: 0xd9a383, roughness: 0.6, emissive: 0x3a1408, emissiveIntensity: 0.05 });
   function makeHandFP(sd) {
     const g = new THREE.Group();
     const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.072, 0.55, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.36;
@@ -527,6 +527,201 @@ function start() {
     return tween(ms, (p) => { hand.g.position.lerpVectors(from, hand.rest, p); curl(hand, 0.6 * (1 - p)); }).then(() => { hand.busy = false; });
   }
 
+  // ---------------------------------------------------------------- Studio production
+  // Shadows from the overhead spotlight, beams from moving-head lights, a video wall behind the host,
+  // confetti cannons, studio reflections and bloom. The heavy parts switch themselves off on slow phones.
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  const BASE = { key: key.intensity, spot: spot.intensity, hemi: hemi ? hemi.intensity : 0, fill: fill.intensity };
+  const fx = { bloom: true, shadows: true };
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  spot.castShadow = true;
+  spot.shadow.mapSize.set(1024, 1024);
+  spot.shadow.bias = -0.0004;
+  spot.shadow.normalBias = 0.02;
+  spot.shadow.camera.near = 1; spot.shadow.camera.far = 10;
+  [host, board, ...cards.map((c) => c.g), ...cases, hands.L.g, hands.R.g].forEach((o) => o.traverse((m) => {
+    if (m.isMesh && !(m.material && m.material.blending === THREE.AdditiveBlending)) m.castShadow = true;
+  }));
+  top.receiveShadow = true; floor.receiveShadow = true;
+  const spotHome = spot.target.position.clone(), spotCards = new THREE.Vector3(0, 0.9, 1.15);
+
+  const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+
+  // The video wall.
+  const wallCanvas = document.createElement('canvas'); wallCanvas.width = 768; wallCanvas.height = 288;
+  const wallTex = new THREE.CanvasTexture(wallCanvas); wallTex.colorSpace = THREE.SRGBColorSpace;
+  // Brighter than white, so only the screen and the lights glow (bloom), not the cards or the whiteboard.
+  const wallScreen = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.7), new THREE.MeshBasicMaterial({ map: wallTex, toneMapped: false, color: new THREE.Color(2.6, 2.6, 2.6) }));
+  wallScreen.position.set(0, 2.85, -4.2);
+  const wallFrame = new THREE.Mesh(new THREE.BoxGeometry(7.4, 2.9, 0.1), new THREE.MeshStandardMaterial({ color: 0x0b0c10, metalness: 0.8, roughness: 0.3 }));
+  wallFrame.position.set(0, 2.85, -4.27);
+  scene.add(wallFrame, wallScreen);
+  const wallState = { text: 'TenFold.', sub: 'THE DAILY GAME SHOW', mode: 'logo' };
+  const bursts = [];
+  let wallLast = 0, burstAt = 0;
+  function drawWall(now, color) {
+    const g = wallCanvas.getContext('2d'), W = wallCanvas.width, H = wallCanvas.height, t = now / 1000;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.shadowBlur = 0;
+    g.fillStyle = '#04050a'; g.fillRect(0, 0, W, H);
+    const rg = g.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, W * 0.62);
+    rg.addColorStop(0, rgba(color, wallState.mode === 'tension' ? 0.25 + 0.15 * Math.sin(t * 6) : 0.45)); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) { // sweeping light bars
+      const x = ((t * (wallState.mode === 'tension' ? 30 : 80) + i * 150) % (W + 240)) - 120;
+      const gr = g.createLinearGradient(x - 50, 0, x + 50, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, rgba(color, 0.14)); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.save(); g.translate(x, 0); g.transform(1, 0, -0.45, 1, 0, 0); g.fillRect(-50, 0, 100, H); g.restore();
+    }
+    if (wallState.mode === 'party') { // fireworks
+      if (now > burstAt) { burstAt = now + 280 + Math.random() * 300; bursts.push({ x: 60 + Math.random() * (W - 120), y: 40 + Math.random() * (H * 0.6), t0: now, hue: Math.floor(Math.random() * 360) }); }
+      for (let b = bursts.length - 1; b >= 0; b--) {
+        const B = bursts[b], age = (now - B.t0) / 1000;
+        if (age > 1.4) { bursts.splice(b, 1); continue; }
+        g.fillStyle = `hsla(${B.hue},95%,65%,${1 - age / 1.4})`;
+        for (let k = 0; k < 22; k++) {
+          const a = (k / 22) * Math.PI * 2, r = 12 + age * 120;
+          g.beginPath(); g.arc(B.x + Math.cos(a) * r, B.y + Math.sin(a) * r + age * age * 40, 3.2 * (1 - age / 1.6), 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    for (let y = 0; y < H; y += 5) g.fillRect(0, y, W, 2); // LED rows
+    // Words only on big screens in the studio view: elsewhere the game's own header sits over the wall.
+    if (seated || !wide) { wallTex.needsUpdate = true; return; }
+    const pulse = wallState.mode === 'tension' ? 0.7 + 0.3 * Math.sin(t * 7) : 1;
+    g.globalAlpha = pulse; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    let size = 104;
+    g.font = `800 ${size}px Fraunces, Georgia, serif`;
+    while (g.measureText(wallState.text).width > W - 60 && size > 40) { size -= 6; g.font = `800 ${size}px Fraunces, Georgia, serif`; }
+    g.shadowColor = rgba(color, 1); g.shadowBlur = 28; g.fillStyle = '#fff';
+    g.fillText(wallState.text, W / 2, H / 2 + size * 0.3);
+    g.shadowBlur = 0;
+    if (wallState.sub) {
+      g.font = '700 24px Inter, system-ui, sans-serif'; g.fillStyle = rgba(color.clone().lerp(WHITE, 0.4), 1);
+      if (g.letterSpacing !== undefined) g.letterSpacing = '6px';
+      g.fillText(wallState.sub, W / 2, H / 2 + size * 0.3 + 46);
+      if (g.letterSpacing !== undefined) g.letterSpacing = '0px';
+    }
+    g.globalAlpha = 1;
+    wallTex.needsUpdate = true;
+  }
+
+  // Moving-head lights with visible beams.
+  const beamTex = (() => {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, '#555'); gr.addColorStop(1, '#000');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0x15171d, metalness: 0.8, roughness: 0.35 });
+  const beams = [-3.1, -1.15, 1.15, 3.1].map((x, i) => {
+    const geo = new THREE.ConeGeometry(0.9, 5.4, 28, 1, true); geo.translate(0, -2.7, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: AMBER.clone(), transparent: true, opacity: 0.11, alphaMap: beamTex, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide });
+    const beam = new THREE.Mesh(geo, mat);
+    beam.position.set(x, 5.8, -2.4);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.32, 14), fixtureMat);
+    head.position.copy(beam.position).add(new THREE.Vector3(0, 0.12, 0));
+    scene.add(beam, head);
+    return { beam, mat, phase: i * 1.7 + (i % 2) * 0.6, x };
+  });
+  let tension = 0, tensionWant = 0, flashBeams = 0;
+
+  // Confetti cannons.
+  const CONF = 240;
+  const confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.045, 0.075), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), CONF);
+  confetti.frustumCulled = false; confetti.visible = false;
+  const confPal = [0xffb020, 0xff4f81, 0x3cc98f, 0x5aa2ff, 0xa66bff, 0xffffff].map((c) => new THREE.Color(c));
+  for (let i = 0; i < CONF; i++) confetti.setColorAt(i, confPal[i % confPal.length]);
+  scene.add(confetti);
+  const confS = Array.from({ length: CONF }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3() }));
+  const dummy = new THREE.Object3D();
+  let confUntil = 0;
+  function launchConfetti() {
+    confS.forEach((s, i) => {
+      const side = i % 2 ? 1 : -1;
+      s.p.set(side * 2.0, 0.95, seated ? 0.6 : -1.0);
+      s.v.set(-side * (0.4 + Math.random() * 1.5), 3.4 + Math.random() * 2.8, (Math.random() - 0.3) * 1.6);
+      s.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      s.w.set(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5);
+    });
+    confetti.visible = true;
+    confUntil = performance.now() + 5200;
+  }
+  function stepStudio(now, t, dt) {
+    tension += (tensionWant - tension) * damp(0.02, dt);
+    flashBeams = Math.max(0, flashBeams - dt * 1.6);
+    const dim = 1 - 0.6 * tension;
+    key.intensity = BASE.key * dim; fill.intensity = BASE.fill * dim;
+    if (hemi) hemi.intensity = (scene.environment ? 0.22 : BASE.hemi) * dim;
+    spot.intensity = BASE.spot * (1 + 0.3 * tension);
+    spot.target.position.lerpVectors(spotHome, spotCards, seated ? tension : 0);
+    beams.forEach((b, i) => {
+      const sweep = 1 - tension;
+      b.beam.rotation.z = Math.sin(t * 0.45 + b.phase) * 0.38 * sweep + (b.x > 0 ? 0.32 : -0.32) * tension;
+      b.beam.rotation.x = 0.3 + Math.sin(t * 0.33 + b.phase) * 0.22 * sweep + 0.45 * tension;
+      b.mat.color.copy(cur.color);
+      b.mat.opacity = (0.1 + 0.16 * flashBeams) * (0.55 + 0.45 * dim) * (fx.bloom ? 1 : 1.25);
+    });
+    if (bloomPass && now > bloomFrom && bloomPass.strength < 0.55) bloomPass.strength = Math.min(0.55, (now - bloomFrom) / 2500);
+    wallScreen.material.color.setScalar(seated ? 0.9 : 1.6);
+    if (now - wallLast > 66) { wallLast = now; drawWall(now, cur.color); }
+    if (confetti.visible) {
+      for (let i = 0; i < CONF; i++) {
+        const s = confS[i];
+        s.v.y -= 4.2 * dt; s.v.multiplyScalar(1 - 1.1 * dt);
+        s.v.x += Math.sin(t * 3 + i) * 0.4 * dt;
+        s.p.addScaledVector(s.v, dt);
+        s.r.x += s.w.x * dt; s.r.y += s.w.y * dt; s.r.z += s.w.z * dt;
+        dummy.position.copy(s.p); dummy.rotation.copy(s.r); dummy.updateMatrix();
+        confetti.setMatrixAt(i, dummy.matrix);
+      }
+      confetti.instanceMatrix.needsUpdate = true;
+      if (now > confUntil) confetti.visible = false;
+    }
+  }
+
+  // Studio reflections and bloom, loaded after the scene is up (the game works without them).
+  const ADDON = THREE_URL.replace('build/three.module.min.js', 'examples/jsm/');
+  let composer = null, bloomPass = null, bloomFrom = 0;
+  function sizeComposer() {
+    if (!composer) return;
+    composer.setPixelRatio(Math.min(pixelRatio, 1.25));
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
+  Promise.all(['environments/RoomEnvironment.js', 'postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/OutputPass.js']
+    .map((f) => import(ADDON + f)))
+    .then(([{ RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }]) => {
+      const pm = new THREE.PMREMGenerator(renderer);
+      scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.35;
+      renderer.toneMappingExposure = 0.92;
+      BASE.spot = 28; BASE.key = 1.1;
+      pm.dispose();
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0, 0.5, 1.2);
+      composer.addPass(bloomPass);
+      bloomFrom = performance.now() + 800; // fade the glow in rather than switching it on
+      composer.addPass(new OutputPass());
+      sizeComposer();
+    })
+    .catch((e) => { if (window.console) console.warn('Studio effects unavailable:', e && e.message); });
+  // Drop the expensive effects one at a time if frames are slow: bloom first, then shadows.
+  function lighten() {
+    if (fx.bloom && composer) { fx.bloom = false; return true; }
+    if (fx.shadows) {
+      fx.shadows = false; renderer.shadowMap.enabled = false; spot.castShadow = false;
+      scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+      return true;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- State driven by the game
   const target = { color: AMBER.clone(), glow: 7 };
   let flashUntil = 0, flashColor = null, talkUntil = 0, nodUntil = 0, shakeUntil = 0, blinkAt = 0, pickHandler = null, casesShown = false;
@@ -557,6 +752,7 @@ function start() {
     baseFov = camera.fov;
     camera.updateProjectionMatrix();
     seatLayout();
+    sizeComposer();
   }
   window.addEventListener('resize', layout);
   layout();
@@ -591,7 +787,7 @@ function start() {
     const dt = Math.min(0.05, (now - last) / 1000);
     frames++; slowSum += now - last;
     if (frames === 60) {
-      if (slowSum / 60 > 26 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
+      if (slowSum / 60 > 24 && !window.TF_KEEP_FX && !lighten() && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
       frames = 0; slowSum = 0;
     }
     last = now;
@@ -711,7 +907,9 @@ function start() {
     cards.forEach((c, i) => { if (c.glowMat.opacity > 0) c.glowMat.opacity = 0.55 + Math.sin(t * 6 + i) * 0.2; });
     for (const h of [hands.L, hands.R]) if (h.g.visible && !h.busy) h.g.position.y = h.rest.y + Math.sin(t * 1.3 + h.sd) * 0.004;
 
-    renderer.render(scene, camera);
+    stepStudio(now, t, dt);
+    // Glow (bloom) in the studio views; at the table it's off so the question and cards stay crisp.
+    if (composer && fx.bloom && !seated && !walking) composer.render(); else renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => {
@@ -736,6 +934,7 @@ function start() {
       const now = performance.now();
       flashColor = kind === 'right' ? GREEN : RED;
       flashUntil = now + 650;
+      flashBeams = 1;
       if (kind === 'right') { nodUntil = now + 700; smileUntil = now + 1600; if (Math.random() < 0.55) Stage.gesture(Math.random() < 0.7 ? 'pump' : 'clap', 1100); }
       else { shakeUntil = now + 600; frownUntil = now + 1500; Stage.gesture(Math.random() < 0.5 ? 'wince' : 'shrug', 1100); }
     },
@@ -838,6 +1037,17 @@ function start() {
     },
     onCard(fn) { cardHandler = fn; },
     get walking() { return walking; },
+    // The video wall behind the host: big text, a small line under it, and a mode ('logo', 'tension', 'party').
+    wall(text, sub = '', mode = 'logo') { wallState.text = String(text || ''); wallState.sub = String(sub || '').toUpperCase(); wallState.mode = mode; if (mode !== 'party') bursts.length = 0; },
+    // The lights drop and close in on your cards while you wait for the reveal.
+    tension(on) { tensionWant = on ? 1 : 0; },
+    celebrate() { launchConfetti(); Stage.wall('Perfect ten!', 'Absolutely unreal', 'party'); },
+    // 'high' (bloom, shadows) or 'low' for slower phones.
+    quality(level) {
+      const high = level !== 'low';
+      fx.bloom = high;
+      if (high !== fx.shadows) { fx.shadows = high; renderer.shadowMap.enabled = high; spot.castShadow = high; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+    },
     // Fly in from high above the studio (opening titles).
     swoop() { if (seated) return; camPos.set(camBase.pos.x + 1.5, camBase.pos.y + 3.2, camBase.pos.z + 7); camLook.copy(camBase.look); },
     // Where card i is on screen (used by tests and the tutorial).

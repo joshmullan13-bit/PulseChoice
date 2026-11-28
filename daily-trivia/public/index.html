@@ -30,6 +30,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;600;700&family=Kalam:wght@700&display=swap" />
   <link rel="stylesheet" href="style.css" />
+  <!-- The 3D add-ons (bloom, studio reflections) import "three" by name; this points them at the same copy. -->
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
 <body>
   <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -129,8 +131,12 @@
         <div><b>Host voice</b><span>The host reads his lines out loud</span></div>
         <input type="checkbox" id="set-voice" />
       </label>
+      <label class="setting" for="set-cinema">
+        <div><b>Cinematic graphics</b><span>Glow, reflections and shadows. Turn off if your phone gets warm</span></div>
+        <input type="checkbox" id="set-cinema" />
+      </label>
       <label class="setting" for="set-sound">
-        <div><b>Sound effects</b><span>Ticks, chimes and buzzers</span></div>
+        <div><b>Sound effects</b><span>The studio crowd, drumrolls and stings</span></div>
         <input type="checkbox" id="set-sound" />
       </label>
       <label class="setting" for="set-haptics">

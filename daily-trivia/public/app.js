@@ -140,7 +140,7 @@
 
   // ---------- Persistence ----------
   const defaults = () => ({
-    settings: { sound: true, haptics: true, light: false, music: true, voice: true },
+    settings: { sound: true, haptics: true, light: false, music: true, voice: true, cinema: true },
     stats: {
       played: 0, total: 0, best: 0, cur: 0, max: 0, xp: 0, shields: 0, lastPlayedDay: null, checkedDay: null, history: [],
       rounds: 0, bestQuick: 0, bestSurvival: 0, answered: 0, right: 0, flagsRight: 0,
@@ -400,6 +400,109 @@
       set festive(v) { festive = !!v; },
     };
   })();
+  // ---------- Studio sound: crowd, stings, drumroll and heartbeat, all synthesised (no audio files) ----------
+  const Studio = (() => {
+    let noiseBuf = null;
+    const ctx = () => {
+      if (!state.settings.sound || document.hidden) return null;
+      try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; }
+    };
+    const noise = (c) => {
+      if (!noiseBuf) {
+        noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      return noiseBuf;
+    };
+    const bus = (c, vol) => { const g = c.createGain(); g.gain.value = vol; g.connect(c.destination); return g; };
+    function env(g, t, peak, a, len) {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    }
+    function hit(c, dest, t, type, freq, q, len, peak) {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = noise(c); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      env(g, t, peak, 0.004, len);
+      s.connect(f).connect(g).connect(dest);
+      s.start(t, Math.random() * 1.5); s.stop(t + len + 0.03);
+    }
+    function tone(c, dest, t, freq, type, len, peak, glideTo, filt) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + len * 0.9);
+      env(g, t, peak, Math.min(0.04, len / 4), len);
+      if (filt) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filt; o.connect(f).connect(g); } else o.connect(g);
+      g.connect(dest); o.start(t); o.stop(t + len + 0.05);
+    }
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    // A studio audience clapping: hundreds of tiny hand-claps over a soft bed of noise.
+    function applause(secs = 2, level = 1) {
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.45 * level), t0 = c.currentTime + 0.02;
+      const n = Math.floor(secs * 80 * level + 25);
+      for (let i = 0; i < n; i++) {
+        const t = t0 + Math.pow(Math.random(), 1.4) * secs; // more claps early, then it dies away
+        hit(c, dest, t, 'bandpass', 900 + Math.random() * 2400, 1.4, 0.025 + Math.random() * 0.035, 0.18 + Math.random() * 0.3);
+      }
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = noise(c); s.loop = true; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = 0.5;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05 * level, t0 + 0.12);
+      g.gain.setValueAtTime(0.05 * level, t0 + secs * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t0 + secs);
+      s.connect(f).connect(g).connect(dest); s.start(t0); s.stop(t0 + secs + 0.1);
+    }
+    // A cheer: applause plus rising "whoo"s.
+    function cheer(secs = 2) {
+      applause(secs, 1.25);
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.5), t0 = c.currentTime;
+      for (let v = 0; v < 7; v++) {
+        const t = t0 + Math.random() * 0.6, f0 = 330 + Math.random() * 220;
+        const o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), bp = c.createBiquadFilter(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.7, t + 0.35); o.frequency.exponentialRampToValueAtTime(f0 * 1.3, t + 0.9);
+        vib.frequency.value = 5 + Math.random() * 2; vg.gain.value = 9; vib.connect(vg).connect(o.frequency);
+        bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 3;
+        env(g, t, 0.02, 0.08, 1.0);
+        o.connect(bp).connect(g).connect(dest); o.start(t); vib.start(t); o.stop(t + 1.1); vib.stop(t + 1.1);
+      }
+    }
+    // The audience's sympathetic "aww".
+    function aww() {
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.5), t0 = c.currentTime;
+      for (let v = 0; v < 8; v++) {
+        const f0 = 300 + Math.random() * 120;
+        tone(c, dest, t0 + Math.random() * 0.12, f0, 'sawtooth', 1.1 + Math.random() * 0.3, 0.012, f0 * 0.62, 900);
+      }
+      hit(c, dest, t0, 'lowpass', 700, 0.7, 1.1, 0.05);
+    }
+    // Short musical stings.
+    function sting(kind) {
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.32), t = c.currentTime + 0.01;
+      const brass = (m, at, len, peak = 0.16) => { tone(c, dest, t + at, hz(m), 'sawtooth', len, peak, null, 2400); tone(c, dest, t + at, hz(m) * 1.003, 'sawtooth', len, peak * 0.6, null, 1800); };
+      const bell = (m, at, len = 1.2) => tone(c, dest, t + at, hz(m), 'sine', len, 0.12);
+      if (kind === 'right') { [72, 76, 79].forEach((m, i) => brass(m, i * 0.07, 0.28)); brass(84, 0.21, 0.6); bell(96, 0.21); }
+      else if (kind === 'wrong') { brass(62, 0, 0.35, 0.12); tone(c, dest, t + 0.3, hz(57), 'sawtooth', 0.7, 0.12, hz(52), 900); }
+      else if (kind === 'golden') { [79, 83, 86, 91].forEach((m, i) => { bell(m + 12, i * 0.08, 1.4); brass(m, i * 0.08, 0.5, 0.08); }); }
+      else if (kind === 'fanfare') { [67, 72, 76, 79, 76, 79, 84].forEach((m, i) => brass(m, i * 0.12, i === 6 ? 1.2 : 0.22)); [84, 88, 91].forEach((m) => bell(m + 12, 0.75, 1.6)); }
+      else if (kind === 'cases') { [60, 64, 67, 72].forEach((m, i) => brass(m, i * 0.1, 0.5, 0.1)); }
+      if (kind === 'right' || kind === 'golden' || kind === 'fanfare') hit(c, dest, t + (kind === 'fanfare' ? 0.72 : 0.2), 'highpass', 6000, 0.5, 1.2, 0.16); // cymbal
+    }
+    // A snare drumroll that builds while you wait for the reveal.
+    function drumroll(ms) {
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.5), t0 = c.currentTime, secs = ms / 1000;
+      for (let k = 0, t = 0; t < secs; k++, t += 1 / 26) hit(c, dest, t0 + t, 'highpass', 1800, 0.6, 0.05, 0.08 + 0.3 * (t / secs));
+    }
+    function heartbeat() {
+      const c = ctx(); if (!c) return;
+      const dest = bus(c, 0.7), t = c.currentTime;
+      tone(c, dest, t, 62, 'sine', 0.16, 0.5, 45); tone(c, dest, t + 0.2, 58, 'sine', 0.18, 0.4, 42);
+    }
+    return { applause, cheer, aww, sting, drumroll, heartbeat };
+  })();
   const musicOn = () => state.settings.music && !document.hidden;
   // Browsers only allow sound after a tap, so the music starts on the first one.
   document.addEventListener('pointerdown', () => { if (musicOn()) Music.start(); }, { passive: true });
@@ -465,6 +568,7 @@
   window.addEventListener('stage-ready', () => {
     document.body.classList.add('stage-on');
     stage('season', isXmas() ? 'xmas' : null);
+    stage('quality', state.settings.cinema ? 'high' : 'low');
     if (cineShown) stage('swoop');
     stage('onPick', (i) => pickCase(i));
     stage('onCard', (i) => onCardTap(i));
@@ -661,6 +765,7 @@
   }
   function renderIntro() {
     Music.energy(0.35);
+    stage('wall', 'TenFold.', 'The daily game show', 'logo');
     stage('mood', 'lobby'); stage('lives', null); stage('hideCases');
     setTimeout(hostGreet, 600);
     const st = state.stats;
@@ -747,6 +852,8 @@
     const maxPts = Math.round(TIER_PTS[q.tier] * 1.5 * nextMult * (c.doubled ? 2 : 1) * (golden ? 3 : 1));
     if (!c.announced) {
       c.announced = true;
+      stage('wall', golden ? 'Golden question' : isFinal(run) ? 'Final question' : `Question ${run.i + 1}`, golden ? 'Triple points' : q.cat, golden || isFinal(run) ? 'tension' : 'logo');
+      if (golden) Studio.sting('golden');
       if (golden) { actBanner('Golden question', 'Triple points'); hostSay('golden'); }
       else if (run.mode === 'daily' && run.i === 3) { actBanner('The main event', 'Questions 4 to 7'); hostSay('actMain'); }
       else if (run.mode === 'daily' && run.i === 7) { actBanner('The big finish', 'Three to go'); hostSay('actFinish'); }
@@ -858,7 +965,7 @@
         box.classList.toggle('warn', t <= 10 && t > 5);
         box.classList.toggle('danger', t <= 5 && !frozen);
       }
-      if (t <= 5 && !frozen && sec !== lastTickSec && sec > 0) { lastTickSec = sec; sfx('tick'); }
+      if (t <= 5 && !frozen && sec !== lastTickSec && sec > 0) { lastTickSec = sec; sfx('tick'); if (isFinal(run) || isGolden(run)) Studio.heartbeat(); }
       if (t <= 0) return answer(-1);
       raf = requestAnimationFrame(tick);
     };
@@ -942,6 +1049,7 @@
     const q = qAt(run, run.i), text = String(value || '').trim();
     if (!text && timeLeft() > 0) return;
     run.cur.typed = text;
+    if ($('type-input')) $('type-input').disabled = true;
     answer(sameAnswer(text, q.options[q.correct]) ? q.correct : text ? (q.correct + 1) % 4 : -1);
   }
   // Questions that work without options: short answers, and not "which of these".
@@ -955,9 +1063,24 @@
     ]);
   }
 
+  // The "final answer?" beat: the lights drop and a drumroll builds before the reveal.
+  function suspenseMs(k) {
+    if (k === -1) return 0; // time ran out: straight to the answer
+    return isFinal(run) ? 1500 : run.mode === 'survival' || run.mode === 'typeit' ? 550 : 850;
+  }
+  function suspense(ms) {
+    if (!ms) return;
+    stage('tension', true);
+    stage('wall', isFinal(run) ? 'Final answer?' : 'Locked in', '', 'tension');
+    Studio.drumroll(ms);
+    if (isFinal(run)) Studio.heartbeat();
+    Music.duck(ms + 600);
+    if ($('card-confirm')) $('card-confirm').hidden = true;
+  }
   function answer(k) {
     if (locked || run.phase !== 'q') return;
     locked = true;
+    screen.querySelectorAll('.opt, .life').forEach((b) => (b.disabled = true));
     cancelAnimationFrame(raf);
     if (run.online) return answerOnline(k);
     const q = qAt(run, run.i), c = run.cur, left = timeLeft();
@@ -985,7 +1108,9 @@
     const finished = run.mode === 'survival' ? run.lives <= 0 : run.i >= run.ids.length;
     if (finished) finishRun();
     save();
-    reveal(q.correct, k, ok, before, finished);
+    const ms = suspenseMs(k);
+    suspense(ms);
+    setTimeout(() => reveal(q.correct, k, ok, before, finished), ms);
   }
 
   // The server scores online answers; the app shows the result the same way as offline.
@@ -994,7 +1119,11 @@
     const btn = screen.querySelector(`.opt[data-k="${k}"]`);
     if (btn) btn.classList.add('pending');
     screen.querySelectorAll('.opt, .life').forEach((b) => (b.disabled = true));
-    call('daily_answer', { p_day: today, p_slot: slot, p_choice: k }).then(({ result, state: s }) => {
+    const ms = suspenseMs(k), t0 = Date.now();
+    suspense(ms);
+    call('daily_answer', { p_day: today, p_slot: slot, p_choice: k }).then(async ({ result, state: s }) => {
+      const wait = ms - (Date.now() - t0);
+      if (wait > 0) await new Promise((res) => setTimeout(res, wait));
       mirrorState(s);
       if (result.ok) run.bestCombo = Math.max(run.bestCombo, run.combo);
       const finished = s.status === 'done';
@@ -1006,6 +1135,17 @@
   }
 
   function reveal(correct, k, ok, before, finished) {
+    stage('tension', false);
+    const gained = run.score - before;
+    if (ok) {
+      Studio.sting('right');
+      if (run.combo >= 3) Studio.cheer(1.6); else Studio.applause(1.3, 0.7);
+      stage('wall', run.combo >= 3 ? `${run.combo} in a row!` : 'Correct!', gained > 0 ? `+${fmt(gained)} points` : '', 'logo');
+    } else {
+      Studio.sting('wrong');
+      Studio.aww();
+      stage('wall', k === -1 ? "Time's up!" : 'Unlucky', 'So close', 'logo');
+    }
     const btns = [...screen.querySelectorAll('.opt')];
     btns.forEach((b, idx) => {
       b.disabled = true;
@@ -1077,6 +1217,8 @@
       </section>`;
     stage('mood', 'final');
     stage('showCases');
+    stage('wall', 'Pick a case', '25% · 50% · 75% · 100%', 'tension');
+    Studio.sting('cases');
     const catLine = `cat${IDX.cats.indexOf(q.cat)}`;
     hostSay(HOST[catLine] && Math.random() < 0.5 ? catLine : 'final');
     $('cases').addEventListener('click', (e) => { const b = e.target.closest('[data-case]'); if (b) pickCase(+b.dataset.case); });
@@ -1116,6 +1258,8 @@
     const show = (k) => { const b = btns[k]; if (!b) return; b.classList.add('open'); if (k === i) b.classList.add('mine'); b.querySelector('em').textContent = `${Math.round(fracs[k] * 100)}%`; };
     show(i);
     hostSay(`case${Math.round(frac * 100)}`);
+    stage('wall', `${Math.round(frac * 100)}%`, 'on the line', frac === 1 ? 'party' : 'tension');
+    if (frac >= 0.75) Studio.cheer(1.8); else Studio.applause(1.2, 0.6);
     setTimeout(() => btns.forEach((b, k) => k !== i && show(k)), 900);
     await Promise.all([stage('openCase', i, fracs) || null, new Promise((r) => setTimeout(r, 2300))]);
     picking = false;
@@ -1232,6 +1376,12 @@
     if (fresh && r.mode === 'advent') hostSay('adventDone');
     if (fresh && r.mode === 'pub') hostSay('pubDone');
     if (fresh) stage('gesture', correct >= Math.ceil(r.ids.length * 0.6) || survival ? 'clap' : 'shrug', 2200);
+    if (fresh) {
+      const perfect = !survival && correct === r.ids.length;
+      if (perfect) { stage('celebrate'); Studio.sting('fanfare'); setTimeout(() => Studio.cheer(3), 300); }
+      else if (correct >= Math.ceil(r.ids.length * 0.7) || (survival && correct >= 10)) { Studio.applause(2.6, 1); stage('wall', 'Great game!', `${fmt(r.score)} points`, 'party'); }
+      else { Studio.applause(1.6, 0.5); stage('wall', `${survival ? correct : `${correct}/${r.ids.length}`}`, 'See you tomorrow', 'logo'); }
+    } else stage('wall', fmt(r.score), 'points today', 'logo');
     const avg = st.played ? st.total / st.played : 0;
     let compare = '';
     if (r.newBest) compare = survival ? `New Survival record! Your old best was <b>${r.prevBest}</b> right.` : `You beat your old best of <b>${fmt(r.prevBest)}</b>.`;
@@ -2714,6 +2864,7 @@
     $('set-light').checked = state.settings.light;
     $('set-music').checked = state.settings.music;
     $('set-voice').checked = state.settings.voice;
+    $('set-cinema').checked = state.settings.cinema;
   }
 
   // ---------- Unlimited: paywall and unlock codes ----------
@@ -2784,6 +2935,7 @@
     if (e.target.checked) Music.start(); else Music.stop();
   });
   $('set-voice').addEventListener('change', (e) => { state.settings.voice = e.target.checked; save(); if (!e.target.checked) Voice.stop(); });
+  $('set-cinema').addEventListener('change', (e) => { state.settings.cinema = e.target.checked; save(); stage('quality', e.target.checked ? 'high' : 'low'); });
   ['sound', 'haptics', 'light'].forEach((k) => $('set-' + k).addEventListener('change', (e) => {
     state.settings[k] = e.target.checked; save(); applySettings();
   }));
