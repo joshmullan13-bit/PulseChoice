@@ -507,8 +507,9 @@ function start() {
     return out;
   }
   function moveCard(card, toPos, toQuat, ms, lift = 0) {
-    const fromP = card.g.position.clone(), fromQ = card.g.quaternion.clone();
+    const fromP = card.g.position.clone(), fromQ = card.g.quaternion.clone(), my = dealToken;
     return tween(ms, (p) => {
+      if (my !== dealToken) return;
       card.g.position.lerpVectors(fromP, toPos, p);
       card.g.position.y += Math.sin(p * Math.PI) * lift;
       card.g.quaternion.slerpQuaternions(fromQ, toQuat, p);
@@ -876,14 +877,15 @@ function start() {
       if (boardInfo) drawBoard(boardInfo, { ok: picked === correct, answer: cards[correct] ? cards[correct].text : '' });
     },
     clearCards(instant) {
-      dealToken++;
+      const my = ++dealToken; // a new deal cancels this clear-away, so it can't hide the new cards
       dealt = false; selected = -1;
       const back = new THREE.Vector3(0.35, 1.1, -1.0);
       cards.forEach((c, i) => {
         if (!c.g.visible) return;
         if (instant) { c.g.visible = false; return; }
         const from = c.g.position.clone();
-        tween(260, (p) => { c.g.position.lerpVectors(from, back, p); c.g.position.y += Math.sin(p * Math.PI) * 0.1; }, i * 40).then(() => { c.g.visible = false; c.glowMat.opacity = 0; });
+        tween(260, (p) => { if (my !== dealToken) return; c.g.position.lerpVectors(from, back, p); c.g.position.y += Math.sin(p * Math.PI) * 0.1; }, i * 40)
+          .then(() => { if (my === dealToken) { c.g.visible = false; c.glowMat.opacity = 0; } });
       });
       if (instant) board.visible = false;
     },
