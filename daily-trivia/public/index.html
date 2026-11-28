@@ -88,11 +88,16 @@
       <ul class="rules">
         <li><b>⏱ 20 seconds a question.</b> The faster you answer, the more points you get, up to +50%.</li>
         <li><b>🔥 Combos.</b> Chain right answers to multiply your points: ×1.2, ×1.5, ×2, then ×2.5. One wrong answer resets it.</li>
-        <li><b>🎲 The final wager.</b> Before question 10 you see its category and choose how much of your score to bet on it.</li>
+        <li><b>💼 Mystery cases.</b> Before question 10 you pick one of four cases. They hide 25%, 50%, 75% and 100% of your score, which you win or lose on the last question.</li>
         <li><b>🛟 Three lifelines, once each per day:</b> 50:50 removes two wrong answers, Freeze stops the clock, Double makes the question worth twice as much (or costs you its value if you miss).</li>
         <li><b>🛡️ Streak shields.</b> Play 7 days in a row to earn a shield (you can hold 2). If you miss a day, a shield keeps your streak alive.</li>
         <li><b>🏆 Rankings.</b> See where you stand today, this week, all time, and on the streak board.</li>
-        <li><b>🏅 Badges and levels.</b> Every round earns XP. Unlock 20 badges for streaks, combos, perfect rounds and more.</li>
+        <li><b>🏅 Badges and levels.</b> Every round earns XP. Unlock 25 badges for streaks, combos, perfect rounds, duels and more.</li>
+        <li><b>🎯 Daily missions.</b> Three new missions every day for bonus XP. Finish all three to earn a streak shield.</li>
+        <li><b>⚔️ Duels (free).</b> Play ten questions, send the link, and your friend plays the same ten. Higher score wins.</li>
+        <li><b>👥 Leagues (free).</b> Make a league for your group chat. Your daily scores fill a weekly table, and last week's winner wears the 👑.</li>
+        <li><b>🍺 Pub Quiz Night (free).</b> Every Friday, 8pm to 10pm UK time: fifteen questions, one go, live leaderboard.</li>
+        <li><b>🎄 Advent quiz (free).</b> 1 to 24 December: a new door every day with five Christmas questions.</li>
         <li><b>∞ Unlimited modes.</b> Quick Ten, Survival (three lives, harder and harder) and Pick a topic. Your first Quick Ten is free.</li>
       </ul>
       <p class="fine">The clock keeps running if you leave the app, so no looking things up!</p>
@@ -188,6 +193,15 @@
     </div>
   </div>
 
+  <div class="modal" id="modal-share" hidden>
+    <div class="sheet share-sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Share your score</h2>
+      <img id="share-img" alt="Your TenFold score card" />
+      <div class="two"><a class="go" id="share-dl" download="tenfold-score.png" href="#">Save image</a><button class="ghost" id="share-copy">Copy text and link</button></div>
+    </div>
+  </div>
+
   <div class="modal" id="modal-pay" hidden>
     <div class="sheet pay">
       <button class="close" data-close aria-label="Close">&times;</button>
@@ -197,10 +211,11 @@
         <li><b>∞</b><span>Play as many rounds as you like, any time of day</span></li>
         <li><b>❤️</b><span>Survival mode: three lives, and it gets harder the longer you last</span></li>
         <li><b>🎯</b><span>Pick a topic: flags, capitals, movies, science and more</span></li>
+        <li><b>🍺</b><span>Practice Pub Quiz rounds, plus every free mode: duels, leagues and the advent quiz</span></li>
         <li><b>📚</b><span><span id="pay-count">13,000+</span> questions, and you won't see repeats until you've played them all</span></li>
       </ul>
       <p class="fine">Your daily ten, streak and stats stay free forever.</p>
-      <a class="go pay-btn" id="btn-subscribe" href="#" target="_blank" rel="noopener">Subscribe · <span id="pay-price">$3.99/month</span></a>
+      <a class="go pay-btn" id="btn-subscribe" href="#" target="_blank" rel="noopener">Subscribe · <span id="pay-price">£3.99/month</span></a>
       <button class="ghost" id="btn-have-code">I have an unlock code</button>
       <p class="fine center">Cancel any time.</p>
     </div>

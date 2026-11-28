@@ -14,7 +14,7 @@ wherever `tenfoldonline.com` appears: `public/index.html`, `public/robots.txt`, 
    automatically, with no email or password.
 3. **SQL Editor → New query**: paste and run each file in `supabase/`, in order:
    `01_schema.sql`, then `02_…`, `03_…`, `04_…`, `05_…` (these load two years of daily questions).
-   Then `06_accounts.sql`, `07_answer_stats.sql` and `08_cases.sql`.
+   Then `06_accounts.sql`, `07_answer_stats.sql`, `08_cases.sql` and `09_social.sql` (duels, leagues, events, name reports).
 4. **Project Settings → API**: copy the **Project URL** and the **anon public** key into `public/config.js`:
    ```js
    supabaseUrl: 'https://abcdefghijkl.supabase.co',
@@ -32,7 +32,7 @@ at it from your registrar. HTTPS is set up for you. `www.tenfoldonline.com` redi
 ## 4. Turn on sharing and payments
 In `public/config.js`:
 - `shareUrl: 'https://tenfoldonline.com'`, so shared results link back to the game.
-- `paymentLink`: your Stripe Payment Link for the $3.99/month subscription. In the Payment Link's
+- `paymentLink`: your Stripe Payment Link for the £3.99/month subscription. In the Payment Link's
   confirmation message, show subscribers the unlock code (see the README).
 
 Add your contact email where it says `[add your contact email here]` in `public/privacy.html` and `public/terms.html`.

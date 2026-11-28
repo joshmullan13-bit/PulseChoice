@@ -3,7 +3,7 @@
 
   // ---------- Settings (edit config.js, not this file) ----------
   const CFG = Object.assign({
-    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '$3.99/month', shareUrl: '',
+    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '£3.99/month', shareUrl: '',
     supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js',
   }, window.TENFOLD_CONFIG || {});
   const PAYMENT_LINK = CFG.paymentLink;
@@ -28,7 +28,8 @@
   const COMBO_MULT = [1, 1, 1.2, 1.5, 2, 2.5];
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
-  const MODE_LABEL = { quick: '∞ Quick Ten', category: '∞ Topic', survival: '∞ Survival' };
+  const MODE_LABEL = { quick: '∞ Quick Ten', category: '∞ Topic', survival: '∞ Survival', duel: '⚔️ Duel', advent: '🎄 Advent', pub: '🍺 Pub Quiz' };
+  const VIEW_LABEL = { board: 'Rankings', hub: '∞ Unlimited', cats: '∞ Unlimited', leagues: '👥 Leagues', league: '👥 League', leaguejoin: '👥 League', duels: '⚔️ Duels', duel: '⚔️ Duel', advent: '🎄 Advent', pub: '🍺 Pub Quiz', missions: '🎯 Missions' };
   const BADGES = [
     ['first', '🌱', 'First steps', 'Finish your first daily ten'],
     ['streak3', '🔥', 'Warming up', 'Play 3 days in a row'],
@@ -50,6 +51,11 @@
     ['encyclo', '🏛️', 'Encyclopedia', 'Answer 2,500 questions'],
     ['lvl5', '⭐', 'Rising star', 'Reach level 5'],
     ['lvl10', '🌟', 'Mastermind', 'Reach level 10'],
+    ['duelist', '⚔️', 'Duelist', 'Win 5 duels'],
+    ['crown', '👑', 'League champion', 'Win a week in a friend league'],
+    ['pubquiz', '🍺', 'Pub regular', 'Play a Friday Pub Quiz Night'],
+    ['advent', '🎄', 'Advent complete', 'Open all 24 advent doors'],
+    ['missions', '🎯', 'Mission control', 'Finish all three daily missions'],
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -103,12 +109,13 @@
     if (HASHES[i] === undefined) HASHES[i] = textHash(ROWS[i][3]);
     return HASHES[i];
   }
-  function makeQ(id, seed) {
-    const r = ROWS[id];
+  // Event rounds (the advent quiz) carry their own question rows in run.qs, with the topic name in place of an index.
+  function makeQ(id, seed, row) {
+    const r = row || ROWS[id];
     const options = shuffled(r.slice(4, 8), seed);
-    return { id, cat: IDX.cats[r[0]], tier: r[1], text: r[3], options, correct: options.indexOf(r[4]) };
+    return { id, cat: typeof r[0] === 'string' ? r[0] : IDX.cats[r[0]], tier: r[1], text: r[3], options, correct: options.indexOf(r[4]), custom: !!row };
   }
-  const qAt = (r, k) => makeQ(r.ids[k], r.seed + k * 7919);
+  const qAt = (r, k) => makeQ(r.ids[k], r.seed + k * 7919, r.qs ? r.qs[k] : null);
   // Online daily runs get their questions from the server; everything else comes from the local bank.
   function currentQ() {
     if (!run.online) return qAt(run, run.i);
@@ -284,7 +291,7 @@
     const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am  F  C  G
     const ROOTS = [33, 29, 36, 31];
     const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    let ctx = null, out = null, filt = null, noise = null, timer = null, next = 0, step = 0, playing = false, energy = 0.4;
+    let ctx = null, out = null, filt = null, noise = null, timer = null, next = 0, step = 0, playing = false, energy = 0.4, festive = false;
 
     function setup() {
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
@@ -340,6 +347,11 @@
       if (energy > 0.55 && i % 2 === 1) hiss(t, 'highpass', 9000, 0.04, 0.03);
       if (i === 6 || i === 14) for (const n of chord) synth(t, n + 12, 'sawtooth', 0.05, 0.22, filt, [-9, 9]);
       if (energy > 0.45) synth(t, chord[i % 3] + 24, 'triangle', 0.045, STEP * 0.9, filt, [0]);
+      if (festive) {
+        // Sleigh bells on the off-beats and a glockenspiel line on top.
+        if (i % 2 === 1) { hiss(t, 'bandpass', 7200, 0.07, 0.07); synth(t, 108 + (i % 4), 'triangle', 0.012, 0.05, out, [0]); }
+        if (i % 4 === 0) synth(t, chord[(i / 4) % 3] + 36, 'sine', 0.05, 0.4, out, [0, 1200]);
+      }
     }
     function tick() {
       while (next < ctx.currentTime + 0.15) { play(step, next); next += STEP; step++; }
@@ -377,6 +389,7 @@
         this._duck = setTimeout(() => { if (playing) out.gain.setTargetAtTime(0.22, ctx.currentTime, 0.5); }, ms);
       },
       get playing() { return playing; },
+      set festive(v) { festive = !!v; },
     };
   })();
   const musicOn = () => state.settings.music && !document.hidden;
@@ -443,6 +456,7 @@
   const survivalHeat = () => (run.mode === 'survival' ? Math.min(1, run.answers.length / 25) : 0);
   window.addEventListener('stage-ready', () => {
     document.body.classList.add('stage-on');
+    stage('season', isXmas() ? 'xmas' : null);
     stage('onPick', (i) => pickCase(i));
     syncStage();
     if (view === 'run' && run.status === 'intro') hostGreet();
@@ -451,7 +465,7 @@
   const HOST = window.HOST_LINES || {};
   const Voice = (() => {
     const cache = new Map();
-    let src = null, gain = null, token = 0;
+    let src = null, gain = null, analyser = null, token = 0;
     const ctx = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); return ac; } catch { return null; } };
     function load(id) {
       if (!cache.has(id)) {
@@ -476,11 +490,20 @@
         try { buf = await load(id); } catch { return; }
         if (mine !== token || c.state !== 'running' || document.hidden) return;
         try { if (src) src.stop(); } catch { /* already stopped */ }
-        if (!gain) { gain = c.createGain(); gain.gain.value = 1; gain.connect(c.destination); }
+        if (!gain) {
+          gain = c.createGain(); gain.gain.value = 1;
+          // An analyser lets the host's jaw follow the loudness of his voice.
+          analyser = c.createAnalyser(); analyser.fftSize = 512;
+          gain.connect(analyser); analyser.connect(c.destination);
+          const buf2 = new Float32Array(analyser.fftSize);
+          stage('voice', () => { if (!src) return -1; analyser.getFloatTimeDomainData(buf2); let sum = 0; for (let i = 0; i < buf2.length; i++) sum += buf2[i] * buf2[i]; return Math.sqrt(sum / buf2.length); });
+        }
         src = c.createBufferSource();
         src.buffer = buf;
         src.connect(gain);
         src.start();
+        const me = src;
+        src.onended = () => { if (src === me) src = null; };
         onStart(buf.duration * 1000);
       },
     };
@@ -509,6 +532,7 @@
     greeted = true;
     const name = online.me && online.me.name ? `, ${online.me.name}` : '';
     const id = state.stats.played ? 'greetBack' : 'greetNew';
+    stage('gesture', 'wave', 2200);
     hostSay(id, name && HOST[id] ? HOST[id].replace(/^(Welcome to TenFold|Ah, you're back)/, `$1${name}`) : undefined);
   }
 
@@ -520,9 +544,9 @@
   }
   function renderHeader() {
     const extra = view === 'run' && run.mode !== 'daily';
-    const label = view === 'board' ? 'Rankings' : view === 'hub' || view === 'cats' ? '∞ Unlimited' : extra ? MODE_LABEL[run.mode] : `#${today + 1}`;
+    const label = VIEW_LABEL[view] || (extra ? MODE_LABEL[run.mode] : `#${today + 1}`);
     $('day-no').textContent = label;
-    $('day-no').classList.toggle('pro', view === 'hub' || view === 'cats' || extra);
+    $('day-no').classList.toggle('pro', view !== 'run' || extra);
     $('streak-count').textContent = state.stats.cur;
     $('btn-stats').classList.toggle('hot', state.stats.cur >= 3);
     const { lvl, rem, need, name } = levelInfo(state.stats.xp);
@@ -537,6 +561,7 @@
 
   function render() {
     cancelAnimationFrame(raf);
+    clearInterval(liveTimer);
     renderHeader();
     screen.scrollTop = 0;
     try {
@@ -558,6 +583,7 @@
     if (view === 'cats') return renderCats();
     if (view === 'board') return renderBoard();
     if (view === 'connect') return renderConnect();
+    if (SOCIAL_VIEWS[view]) return SOCIAL_VIEWS[view]();
     if (run.status === 'intro') return renderIntro();
     if (run.status === 'done') return renderDone(false);
     if (run.phase === 'wager') return renderWager();
@@ -590,8 +616,11 @@
       ? `<div><b>${fmt(st.best)}</b></div><span>Your best score. Your average is ${fmt(avg)}. Can you beat it today?</span>`
       : `<div><b>New</b></div><span>Your first run sets the score to beat.</span>`;
     const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    const beat = beatToday();
     screen.innerHTML = `
       <section class="intro">
+        ${beat ? `<div class="beat-banner" id="beat-banner">${beatBannerHTML(beat)}</div>` : ''}
+        ${streakRiskHTML()}
         <div class="eyebrow">${esc(date)}</div>
         <h2 class="hero">Ten questions.<br><em>One shot.</em></h2>
         <p class="lede">Answer fast for bonus points, chain right answers into combos, then bet your score on the final question.</p>
@@ -601,7 +630,11 @@
         <button class="go" id="btn-start">Play today's ten</button>
         <div class="two"><button class="ghost" id="btn-board">🏆 Rankings</button><button class="ghost" id="btn-hub">∞ Unlimited${isPremium() ? '' : ' 🔒'}</button></div>
         <p class="fine">${ONLINE && !run.offline ? 'Everyone plays the same ten. Your score goes on today\'s leaderboard. ' : ''}20 seconds a question. The clock keeps running if you leave.</p>
+        ${featuresHTML()}
+        ${missionsHTML()}
+        <button class="link-btn" id="btn-remind">📅 Daily reminder: add it to your calendar</button>
       </section>`;
+    bindFeatures();
     $('btn-start').addEventListener('click', startDaily);
     if (ONLINE) loadLiveCount();
     $('btn-hub').addEventListener('click', () => go('hub'));
@@ -626,7 +659,7 @@
   function renderQuestion() {
     stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
     stage('lives', run.mode === 'survival' ? run.lives : null);
-    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay(run.mode === 'survival' ? 'firstSurvival' : 'firstDaily'); }
+    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay({ survival: 'firstSurvival', pub: 'pubWelcome', advent: 'adventWelcome', duel: 'duelWelcome' }[run.mode] || 'firstDaily'); }
     if (run.i === 0) Voice.preload(['hot1', 'hot2', 'hot3', 'miss1', 'miss2', 'miss3', 'miss4', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
     Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
@@ -764,10 +797,10 @@
     if (isFinal(run) && run.wager) pts += ok ? run.wager : -run.wager;
     const before = run.score;
     run.score = Math.max(0, run.score + pts);
-    run.answers.push({ id: q.id, k, ok, left: Math.round(left * 10) / 10, pts: run.score - before });
+    run.answers.push(Object.assign({ id: q.id, k, ok, left: Math.round(left * 10) / 10, pts: run.score - before }, q.custom ? { text: q.text } : {}));
     run.i++;
     run.cur = null;
-    state.seen.push(qHash(q.id));
+    if (!q.custom) state.seen.push(qHash(q.id));
     if (state.seen.length > 8000) state.seen.splice(0, state.seen.length - 8000);
     const finished = run.mode === 'survival' ? run.lives <= 0 : run.i >= run.ids.length;
     if (finished) finishRun();
@@ -810,6 +843,12 @@
     if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(HOST[`combo${run.combo}`] && Math.random() < 0.6 ? `combo${run.combo}` : pickLine(['hot1', 'hot2', 'hot3']));
     else if (!ok && Math.random() < 0.5) hostSay(pickLine(['miss1', 'miss2', 'miss3', 'miss4']));
     if (run.mode === 'survival' && ok) survivalMilestone();
+    if (ok) {
+      const last = run.answers[run.answers.length - 1];
+      missionEvent('right15');
+      if (last && last.left >= TIME - 5) missionEvent('fast3');
+      if (run.combo === 5) missionEvent('combo5');
+    }
     if (ok) {
       sfx('right'); buzz(25);
       if (run.combo >= 2) { comboEl.classList.remove('bump'); void comboEl.offsetWidth; comboEl.classList.add('bump'); }
@@ -952,6 +991,10 @@
     }
     st.xp += r.xp;
     r.leveledUp = levelInfo(st.xp).lvl > lvlBefore;
+    if (FREE_MODES.includes(r.mode)) afterSpecial(r, correct);
+    missionEvent('rounds2');
+    if (r.score >= 6000) missionEvent('score6k');
+    if (!r.usedLifeline && r.mode !== 'survival') missionEvent('nolife');
     r.newBadges = checkBadges(r, correct);
     syncProgress();
   }
@@ -970,6 +1013,8 @@
       survivor: r.mode === 'survival' && correct >= 10, ironmind: r.mode === 'survival' && correct >= 25,
       flags: st.flagsRight >= 10, specialist: r.mode === 'category' && correct >= 9,
       bookworm: st.answered >= 500, encyclo: st.answered >= 2500, lvl5: lvl >= 5, lvl10: lvl >= 10,
+      duelist: (st.duelsWon || 0) >= 5, pubquiz: r.mode === 'pub' && !r.preview,
+      advent: Object.keys(state.advent || {}).length >= 24,
     };
     const got = [];
     for (const [id] of BADGES) if (tests[id] && !have[id]) { have[id] = Date.now(); got.push(id); }
@@ -983,26 +1028,36 @@
     stage('mood', 'done'); stage('lives', null); stage('hideCases');
     const st = state.stats, r = run, daily = r.mode === 'daily', survival = r.mode === 'survival';
     const correct = r.answers.filter((a) => a.ok).length;
-    if (fresh) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect' : 'doneDaily');
+    const special = FREE_MODES.includes(r.mode);
+    if (fresh && !special) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect' : 'doneDaily');
+    if (fresh && r.mode === 'advent') hostSay('adventDone');
+    if (fresh && r.mode === 'pub') hostSay('pubDone');
+    if (fresh) stage('gesture', correct >= Math.ceil(r.ids.length * 0.6) || survival ? 'clap' : 'shrug', 2200);
     const avg = st.played ? st.total / st.played : 0;
     let compare = '';
     if (r.newBest) compare = survival ? `New Survival record! Your old best was <b>${r.prevBest}</b> right.` : `You beat your old best of <b>${fmt(r.prevBest)}</b>.`;
     else if (survival) compare = `Your Survival record is <b>${st.bestSurvival}</b> right.`;
     else if (r.mode === 'quick') compare = `Your Quick Ten best is <b>${fmt(st.bestQuick)}</b>.`;
     else if (r.mode === 'category') compare = `That was ${correct} out of ${r.ids.length} on ${esc(r.catName)}.`;
+    else if (r.mode === 'advent') compare = `Door ${r.door}: ${correct} out of ${r.ids.length}.${r.preview ? ' (Preview: not counted.)' : ''}`;
+    else if (r.mode === 'pub') compare = `${correct} out of ${r.ids.length} at Pub Quiz Night.${r.preview ? ' (Practice round: not counted.)' : ''}`;
+    else if (r.mode === 'duel') compare = `${correct} out of ${r.ids.length} in your duel.`;
     else if (st.played > 1) compare = `Your best is <b>${fmt(st.best)}</b> and your average is <b>${fmt(avg)}</b>.`;
     else compare = `That's your score to beat tomorrow.`;
     const title = daily ? `Day #${today + 1} complete` : survival ? 'Survival run over'
-      : r.mode === 'category' ? `${esc(r.catName)} round complete` : 'Quick Ten complete';
+      : r.mode === 'category' ? `${esc(r.catName)} round complete` : r.mode === 'duel' ? 'Duel round complete'
+      : r.mode === 'advent' ? `Advent door ${r.door} opened` : r.mode === 'pub' ? 'Pub Quiz Night: final scores' : 'Quick Ten complete';
     const rank = survival ? `${correct} right before your last life` : rankFor(r.score) + (correct === QN && r.ids.length === QN ? ' · Perfect 10!' : '');
     const badges = (r.newBadges || []).map((id) => BADGES.find((b) => b[0] === id)).filter(Boolean);
-    const again = r.mode === 'category' ? 'Another round of ' + esc(r.catName) : survival ? 'Try Survival again' : 'Play another Quick Ten';
+    const again = r.mode === 'category' ? 'Another round of ' + esc(r.catName) : survival ? 'Try Survival again'
+      : r.mode === 'duel' ? '⚔️ Start another duel' : r.mode === 'advent' ? '🎄 Back to the advent calendar'
+      : r.mode === 'pub' ? '🍺 See the live leaderboard' : 'Play another Quick Ten';
     const keepPlaying = daily
       ? `<button class="${isPremium() ? 'go' : 'upsell'}" id="btn-hub">${isPremium()
         ? '∞ Keep playing Unlimited'
         : `<span>Can't wait until tomorrow?</span><b>${state.trialUsed ? 'Unlimited modes · ' + PRICE : '⚡ Try an Unlimited round free'}</b>`}</button>`
       : `<div class="more-row"><button class="go" id="btn-again">${again}</button>
-           <div class="two"><button class="ghost" id="btn-hub">More modes</button><button class="ghost" id="btn-today">Back to today</button></div></div>`;
+           <div class="two"><button class="ghost" id="btn-hub">${special ? 'Home' : 'More modes'}</button><button class="ghost" id="btn-today">Back to today</button></div></div>`;
     screen.innerHTML = `
       <section class="done">
         ${pipsHTML()}
@@ -1020,12 +1075,15 @@
         <p class="compare">${compare} ${st.cur > 1 && daily ? `🔥 ${st.cur}-day streak.` : ''}</p>
         ${daily ? `<div class="rank-card" id="rank-card">${r.online ? '<span class="fine">Checking today\'s ranking…</span>'
           : `<span class="fine">${ONLINE ? 'This round was played offline, so it isn\'t on the leaderboard.' : 'Online rankings arrive when TenFold goes live on the web.'}</span>`}</div>` : ''}
+        ${special || (daily && beatToday()) ? '<div class="special-card" id="special-card"></div>' : ''}
         ${daily ? '' : keepPlaying}
         <div class="next-row">
           <div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>
           <button class="share-btn" id="btn-share">Share score</button>
         </div>
+        ${daily && ONLINE ? '<button class="challenge-btn" id="btn-challenge">⚔️ Challenge your friends to beat it</button>' : ''}
         ${daily ? keepPlaying : ''}
+        ${daily ? featuresHTML() + missionsHTML() : ''}
         <details class="review">
           <summary>Review ${daily ? "today's answers" : 'this round'}</summary>
           <ol>${r.answers.map((a, idx) => {
@@ -1037,10 +1095,14 @@
           }).join('')}</ol>
         </details>
       </section>`;
-    $('btn-share').addEventListener('click', share);
-    $('btn-hub').addEventListener('click', () => go('hub'));
+    $('btn-share').addEventListener('click', () => shareResult(r));
+    if ($('btn-challenge')) $('btn-challenge').addEventListener('click', () => shareResult(r, true));
+    $('btn-hub').addEventListener('click', () => go(special ? 'run' : 'hub', special ? state.run : undefined));
+    if ($('special-card')) renderSpecialCard(r, fresh);
+    bindFeatures();
     if (!daily) {
-      $('btn-again').addEventListener('click', () => startExtra(r.mode, r.cat));
+      $('btn-again').addEventListener('click', () => (r.mode === 'duel' ? newDuel() : r.mode === 'advent' ? go('advent')
+        : r.mode === 'pub' ? go('pub') : startExtra(r.mode, r.cat)));
       $('btn-today').addEventListener('click', () => go('run', state.run));
     }
     screen.querySelector('.review').addEventListener('click', (e) => {
@@ -1144,26 +1206,6 @@
     })(start);
   }
 
-  function shareText() {
-    const r = run, correct = r.answers.filter((a) => a.ok).length;
-    const grid = r.answers.map((a) => (a.ok ? (a.left >= TIME / 2 ? '⚡' : '🟩') : a.k === -1 ? '⬛' : '🟥')).join('');
-    let head;
-    if (r.mode === 'daily') head = `TenFold #${today + 1}: ${fmt(r.score)} pts (${correct}/10)`;
-    else if (r.mode === 'survival') head = `TenFold Survival: ${correct} right, ${fmt(r.score)} pts`;
-    else if (r.mode === 'category') head = `TenFold ${r.catName}: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
-    else head = `TenFold Quick Ten: ${fmt(r.score)} pts (${correct}/10)`;
-    const extra = [r.mode === 'daily' && state.stats.cur > 1 ? `🔥${state.stats.cur}` : '', r.bestCombo >= 3 ? `combo ${r.bestCombo}` : ''].filter(Boolean).join(' · ');
-    return `${head}\n${grid}${extra ? '\n' + extra : ''}${SHARE_URL ? '\n' + SHARE_URL : ''}`;
-  }
-  async function share() {
-    const text = shareText();
-    try {
-      if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ text }); return; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(text); toast('Copied! Paste it to your friends.'); }
-    catch { toast('Could not copy on this device'); }
-  }
-
   function tickCountdown() {
     if (dayIndex() !== today && !(view === 'run' && run.status === 'playing')) { location.reload(); return; }
     const el = $('countdown');
@@ -1224,6 +1266,7 @@
         online.me = await call('get_me');
         await refreshAccount();
         if (account && online.me && online.me.progress) mergeProgress(online.me.progress);
+        if (online.me && online.me.hidden) setTimeout(() => { toast('Other players reported your leaderboard name. Please pick a new one.', 3600); askName(); }, 900);
         renderNameSetting();
         return true;
       })().catch((e) => { online.ready = null; throw e; });
@@ -1417,6 +1460,7 @@
       const el = $('rank-card');
       if (!el || !d.me) return;
       const pct = Math.max(1, Math.round((d.me.rank / d.total) * 100));
+      if (state.run.mode === 'daily') { state.run.rankInfo = { rank: d.me.rank, total: d.total }; save(); }
       el.innerHTML = `
         <div class="rank-big"><b>#${fmt(d.me.rank)}</b><span>of ${fmt(d.total)} ${d.total === 1 ? 'player' : 'players'} today${d.total >= 10 ? ` · top ${pct}%` : ''}</span></div>
         ${tierBadge(d.me.rank, d.total)}
@@ -1452,6 +1496,12 @@
       if (b && b.dataset.tab !== boardTab) { boardTab = b.dataset.tab; renderBoard(); }
     });
     $('btn-back').addEventListener('click', () => go('run', run.mode === 'daily' ? state.run : run));
+    $('board-body').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-rep]');
+      if (!b || !window.confirm(`Report the name "${b.dataset.rep}" as offensive? If enough players agree, it's hidden.`)) return;
+      try { await ensureName(); await call('report_name', { p_name: b.dataset.rep }); b.disabled = true; toast('Thanks. Reported names are hidden when others agree.', 2600); }
+      catch (err) { toast(errText(err), 2600); }
+    });
     if (ONLINE) loadBoard(boardTab);
   }
   async function loadBoard(tab) {
@@ -1474,6 +1524,7 @@
             <span class="br">${MEDAL[x.rank - 1] || x.rank}</span>
             <span class="bn"><b>${esc(x.name)}${x.me ? ' (you)' : ''}</b>${sub(x) ? `<small>${sub(x)}</small>` : ''}</span>
             <span class="bv">${unit(x)}</span>
+            ${x.me ? '' : `<button class="rep" data-rep="${esc(x.name)}" aria-label="Report this name" title="Report an offensive name">⚑</button>`}
           </li>`).join('')}</ol>
         ${d.me && !meIn ? `<div class="board-me"><span class="br">${fmt(d.me.rank)}</span><span class="bn"><b>${esc(d.me.name)} (you)</b></span><span class="bv">${unit(d.me)}</span></div>` : ''}
         ${!d.me ? `<p class="fine">${online.me ? "You're not on this board yet." : 'Play the daily ten to get on the board.'}</p>` : ''}`;
@@ -1481,6 +1532,738 @@
       if (body()) body().innerHTML = '<p class="lede">Couldn\'t load the rankings. Check your connection and try again.</p>';
     }
   }
+
+  // ---------- Social and events: share cards, challenges, duels, leagues, advent quiz, pub quiz, missions ----------
+  // Duels, the advent quiz and Pub Quiz Night are free for everyone: they bring friends in.
+  const FREE_MODES = ['duel', 'advent', 'pub'];
+  const SITE = (SHARE_URL || location.origin + location.pathname.replace(/[^/]*$/, '')).replace(/\/$/, '');
+  const linkTo = (q) => `${SITE}/?${q}`;
+  const myName = () => (online.me && online.me.name) || '';
+  const errText = (e) => (e instanceof AppError
+    ? (/schema cache|Could not find the function/i.test(e.message) ? 'This feature is being switched on. Try again a little later.' : e.message)
+    : "Couldn't connect. Check your connection and try again.");
+  const pad2 = (n) => String(n).padStart(2, '0');
+  let liveTimer = null;
+
+  async function ensureName() {
+    await initOnline();
+    if (myName()) return true;
+    return askName();
+  }
+  function startRun(mode, ids, extra) {
+    Music.festive = mode === 'advent' || isXmas();
+    stage('season', mode === 'advent' || isXmas() ? 'xmas' : null);
+    state.extra = newRun(mode, ids, Object.assign({ free: true }, extra));
+    view = 'run';
+    run = state.extra;
+    sfx('tick');
+    renderHeader();
+    beginQuestion();
+  }
+  const back = () => go('run', state.run);
+  function bindBack() { const b = $('btn-back'); if (b) b.addEventListener('click', back); }
+  function lobby() { stage('mood', 'lobby'); stage('lives', null); stage('hideCases'); Music.energy(0.35); }
+
+  // UK time, for Pub Quiz Night (Fridays 8pm to 10pm) and the advent calendar.
+  function ukNow() {
+    const p = {};
+    for (const x of new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date())) p[x.type] = x.value;
+    return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour % 24, min: +p.minute, s: +p.second,
+      dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+  }
+  function inWords(secs) {
+    const d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), m = Math.floor((secs % 3600) / 60);
+    return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${Math.max(1, m)}m`;
+  }
+  const isXmas = () => { const u = ukNow(); return u.m === 12 || (run && run.mode === 'advent'); };
+
+  // ---- Sharing
+  function shareText(r = run, url = SITE) {
+    const correct = r.answers.filter((a) => a.ok).length;
+    const grid = r.answers.slice(0, 20).map((a) => (a.ok ? (a.left >= TIME / 2 ? '⚡' : '🟩') : a.k === -1 ? '⬛' : '🟥')).join('');
+    let head;
+    if (r.mode === 'daily') head = `TenFold #${today + 1}: ${fmt(r.score)} pts (${correct}/10)`;
+    else if (r.mode === 'survival') head = `TenFold Survival: ${correct} right, ${fmt(r.score)} pts`;
+    else if (r.mode === 'category') head = `TenFold ${r.catName}: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
+    else if (r.mode === 'advent') head = `TenFold Advent door ${r.door} 🎄: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
+    else if (r.mode === 'pub') head = `TenFold Pub Quiz Night 🍺: ${correct}/${r.ids.length}, ${fmt(r.score)} pts`;
+    else if (r.mode === 'duel') head = `TenFold Duel ⚔️: ${fmt(r.score)} pts (${correct}/10)`;
+    else head = `TenFold Quick Ten: ${fmt(r.score)} pts (${correct}/10)`;
+    const extra = [r.mode === 'daily' && state.stats.cur > 1 ? `🔥${state.stats.cur}` : '', r.bestCombo >= 3 ? `combo ${r.bestCombo}` : '',
+      r.wagerFrac ? `💼${Math.round(r.wagerFrac * 100)}%` : ''].filter(Boolean).join(' · ');
+    return `${head}\n${grid}${extra ? '\n' + extra : ''}${url ? '\n' + url : ''}`;
+  }
+  async function shareLink(url, text) {
+    missionEvent('share');
+    try {
+      if (navigator.share) { await navigator.share({ title: 'TenFold', text, url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied! Paste it to your friends.', 2400); }
+    catch { window.prompt('Copy this link and send it to your friends:', url); }
+  }
+  async function shareResult(r, challenge) {
+    const name = myName();
+    const url = r.mode === 'daily' && name ? linkTo(`beat=${encodeURIComponent(name)}`)
+      : r.mode === 'duel' && r.duel ? linkTo(`duel=${r.duel}`) : SITE;
+    if (challenge) return shareLink(url, `🎯 I scored ${fmt(r.score)} on today's TenFold. Same ten questions for everyone. Can you beat me?`);
+    missionEvent('share');
+    const text = shareText(r, '');
+    let blob = null;
+    try { blob = await makeCard(r); } catch { /* fall back to text */ }
+    const file = blob && typeof File === 'function' ? new File([blob], 'tenfold-score.png', { type: 'image/png' }) : null;
+    try {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${url}` }); return; }
+      if (!file && navigator.share) { await navigator.share({ text, url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    // Computers: show the card with download and copy buttons.
+    const full = `${text}\n${url}`;
+    $('share-img').hidden = !blob;
+    if (blob) { const u = URL.createObjectURL(blob); $('share-img').src = u; $('share-dl').href = u; }
+    $('share-dl').hidden = !blob;
+    $('share-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(full); toast('Copied! Paste it to your friends.'); } catch { window.prompt('Copy this:', full); }
+    };
+    hideModals();
+    $('modal-share').hidden = false;
+  }
+
+  // A story-sized picture of the result (1080 x 1920) for WhatsApp, Instagram and TikTok.
+  async function makeCard(r) {
+    const W = 1080, H = 1920, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    try {
+      await Promise.race([Promise.all([document.fonts.load('800 120px "Bricolage Grotesque"'), document.fonts.load('700 40px Inter')]),
+        new Promise((res) => setTimeout(res, 1500))]);
+    } catch { /* system fonts are fine */ }
+    const F = (w, px, fam = '"Bricolage Grotesque"') => `${w} ${px}px ${fam}, Inter, system-ui, sans-serif`;
+    const correct = r.answers.filter((a) => a.ok).length;
+    const xmas = r.mode === 'advent' || isXmas();
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, xmas ? '#2a0a12' : '#0b0f1e'); bg.addColorStop(0.55, xmas ? '#12081a' : '#160b2b'); bg.addColorStop(1, xmas ? '#06200f' : '#0a1a24');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const glow = (x, y, rad, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
+    glow(W / 2, 820, 720, 'rgba(255,176,32,0.32)');
+    glow(120, 160, 520, xmas ? 'rgba(255,60,80,0.22)' : 'rgba(168,107,255,0.25)');
+    glow(W - 80, H - 200, 620, xmas ? 'rgba(46,211,154,0.18)' : 'rgba(46,211,154,0.16)');
+    // Light beams.
+    g.save(); g.globalAlpha = 0.07; g.fillStyle = '#fff';
+    for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(W / 2 + (k - 2) * 60, 0); g.lineTo(W / 2 + (k - 2) * 420 - 120, H * 0.62); g.lineTo(W / 2 + (k - 2) * 420 + 120, H * 0.62); g.fill(); }
+    g.restore();
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = F(800, 128); g.fillStyle = '#fff';
+    const tw = g.measureText('TenFold').width;
+    g.fillText('TenFold', W / 2 - 18, 250);
+    g.fillStyle = '#ffb020'; g.textAlign = 'left'; g.fillText('.', W / 2 + tw / 2 - 18, 250); g.textAlign = 'center';
+    const label = r.mode === 'daily' ? `DAILY TEN  ·  #${today + 1}` : (MODE_LABEL[r.mode] || '').replace(/^[^A-Za-z]+/, '').toUpperCase() + (r.door ? `  ·  DOOR ${r.door}` : '');
+    g.font = F(700, 40, 'Inter'); g.fillStyle = 'rgba(255,255,255,0.7)';
+    if (g.letterSpacing !== undefined) g.letterSpacing = '6px';
+    g.fillText(label, W / 2, 330);
+    if (g.letterSpacing !== undefined) g.letterSpacing = '0px';
+    // The score.
+    const sg = g.createLinearGradient(0, 520, 0, 860); sg.addColorStop(0, '#ffe08a'); sg.addColorStop(1, '#ff9d00');
+    g.font = F(800, r.score >= 10000 ? 250 : 290); g.fillStyle = sg;
+    g.shadowColor = 'rgba(255,170,0,0.55)'; g.shadowBlur = 60;
+    g.fillText(fmt(r.score), W / 2, 820);
+    g.shadowBlur = 0;
+    g.font = F(700, 46, 'Inter'); g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.fillText('POINTS', W / 2, 900);
+    // The answers, one tile each.
+    const list = r.answers.slice(0, 20), per = 10, size = 76, gap = 16;
+    list.forEach((a, k) => {
+      const row = Math.floor(k / per), col = k % per, n = Math.min(per, list.length - row * per);
+      const x = W / 2 - (n * size + (n - 1) * gap) / 2 + col * (size + gap), y = 990 + row * (size + gap);
+      g.fillStyle = a.ok ? (a.left >= TIME / 2 ? '#ffb020' : '#2ed39a') : a.k === -1 ? '#3a3f55' : '#ff4d5e';
+      g.beginPath(); if (g.roundRect) g.roundRect(x, y, size, size, 18); else g.rect(x, y, size, size); g.fill();
+      if (a.ok && a.left >= TIME / 2) { g.font = F(800, 44, 'Inter'); g.fillStyle = '#3a2400'; g.fillText('⚡', x + size / 2, y + size / 2 + 16); }
+    });
+    let y = 1000 + Math.ceil(list.length / per) * (size + gap) + 90;
+    const lines = [];
+    lines.push(`${r.mode === 'survival' ? correct : `${correct}/${r.ids.length}`} right${r.bestCombo >= 3 ? `  ·  🔥 combo ${r.bestCombo}` : ''}`);
+    if (r.wagerFrac) lines.push(`💼 Picked the ${Math.round(r.wagerFrac * 100)}% case`);
+    if (r.rankInfo && r.rankInfo.total > 1) lines.push(`🏆 #${fmt(r.rankInfo.rank)} of ${fmt(r.rankInfo.total)} today  ·  Top ${Math.max(1, Math.round((r.rankInfo.rank / r.rankInfo.total) * 100))}%`);
+    if (r.mode === 'daily' && state.stats.cur > 1) lines.push(`🔥 ${state.stats.cur}-day streak`);
+    g.font = F(700, 50, 'Inter'); g.fillStyle = '#fff';
+    for (const l of lines) { g.fillText(l, W / 2, y); y += 84; }
+    // Call to action.
+    g.font = F(800, 92); g.fillStyle = '#fff';
+    g.fillText(r.mode === 'duel' ? 'Your move.' : 'Can you beat me?', W / 2, H - 330);
+    const url = SITE.replace(/^https?:\/\//, '');
+    g.font = F(700, 48, 'Inter');
+    const uw = g.measureText(url).width + 100;
+    g.fillStyle = '#ffb020';
+    g.beginPath(); if (g.roundRect) g.roundRect(W / 2 - uw / 2, H - 260, uw, 104, 52); else g.rect(W / 2 - uw / 2, H - 260, uw, 104); g.fill();
+    g.fillStyle = '#1a1100'; g.fillText(url, W / 2, H - 192);
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('no image'))), 'image/png'));
+  }
+
+  // ---- "Beat my score" links: tenfoldonline.com/?beat=Name
+  const beatToday = () => {
+    const b = state.beat;
+    return b && b.day === today && b.name && b.name.toLowerCase() !== myName().toLowerCase() ? b : null;
+  };
+  async function refreshBeat() {
+    const b = beatToday();
+    if (!b || !ONLINE) return;
+    try {
+      await initOnline();
+      const c = await call('challenge_score', { p_name: b.name, p_day: today });
+      if (!c) { state.beat = null; save(); return; }
+      Object.assign(b, c); save();
+      const el = $('beat-banner');
+      if (el) el.innerHTML = beatBannerHTML(b);
+    } catch { /* the banner is optional */ }
+  }
+  const beatBannerHTML = (b) => (b.finished
+    ? `🎯 <b>${esc(b.name)}</b> scored <b>${fmt(b.score)}</b> today (${b.correct}/10). Can you beat that?`
+    : `🎯 <b>${esc(b.name)}</b> challenged you to today's ten. Get your score in first!`);
+  function vsHTML(a, b, verdict) {
+    const side = (x) => `<div class="vs-side ${x.win ? 'win' : ''}"><span>${esc(x.name)}${x.win ? ' 👑' : ''}</span><b>${x.score == null ? '—' : fmt(x.score)}</b><small>${x.sub || ''}</small></div>`;
+    return `<div class="vs">${side(a)}<div class="vs-mid">VS</div>${side(b)}</div>${verdict ? `<p class="vs-verdict">${verdict}</p>` : ''}`;
+  }
+  async function beatCard(r, fresh) {
+    const b = beatToday();
+    if (!b) return;
+    await refreshBeat();
+    const el = $('special-card');
+    if (!el) return;
+    const mine = { name: myName() || 'You', score: r.score, sub: `${r.answers.filter((a) => a.ok).length}/10` };
+    if (!b.finished) {
+      el.innerHTML = `${vsHTML(mine, { name: b.name, score: null, sub: 'not played yet' }, `${esc(b.name)} hasn't finished today's ten yet.`)}
+        <button class="ghost" id="btn-beat-tell">Send ${esc(b.name)} your score</button>`;
+    } else {
+      const diff = r.score - b.score;
+      mine.win = diff > 0;
+      el.innerHTML = vsHTML(mine, { name: b.name, score: b.score, sub: `${b.correct}/10`, win: diff < 0 },
+        diff > 0 ? `You beat ${esc(b.name)} by <b>${fmt(diff)}</b> points! 🎉` : diff < 0 ? `${esc(b.name)} wins by <b>${fmt(-diff)}</b>. Rematch tomorrow?` : 'A dead heat!')
+        + `<button class="ghost" id="btn-beat-tell">${diff > 0 ? `Tell ${esc(b.name)} you won` : `Send ${esc(b.name)} your score`}</button>`;
+      if (fresh && diff > 0) { hostSay('beatWin'); confetti(); }
+    }
+    $('btn-beat-tell').addEventListener('click', () => shareResult(r, true));
+  }
+
+  // ---- Missions: three a day, for XP and a streak shield.
+  const MISSIONS = {
+    right15: ['✅', 'Answer 15 questions right', 15],
+    fast3: ['⚡', 'Answer 3 right in under 5 seconds', 3],
+    combo5: ['🔥', 'Hit a 5-answer combo', 1],
+    rounds2: ['🔁', 'Finish 2 rounds of any kind', 2],
+    duel: ['⚔️', 'Play a duel', 1],
+    score6k: ['💰', 'Score 6,000+ in one round', 1],
+    nolife: ['🧘', 'Finish a round without lifelines', 1],
+    share: ['📣', 'Share a result or challenge a friend', 1],
+    league: ['👥', 'Check a league table', 1],
+  };
+  function missionsToday() {
+    if (!state.missions || state.missions.day !== today) {
+      state.missions = { day: today, ids: shuffled(Object.keys(MISSIONS), today * 977 + 3).slice(0, 3), prog: {}, claimed: false };
+    }
+    return state.missions;
+  }
+  function missionEvent(id, n = 1) {
+    const m = missionsToday();
+    if (!m.ids.includes(id)) return;
+    const goal = MISSIONS[id][2], before = m.prog[id] || 0;
+    if (before >= goal) return;
+    m.prog[id] = Math.min(goal, before + n);
+    if (m.prog[id] >= goal) {
+      state.stats.xp += 50;
+      setTimeout(() => { toast(`${MISSIONS[id][0]} Mission complete! +50 XP`, 2200); sfx('badge'); }, 700);
+      if (!m.claimed && m.ids.every((x) => (m.prog[x] || 0) >= MISSIONS[x][2])) {
+        m.claimed = true;
+        if (state.stats.shields < 2) { state.stats.shields++; setTimeout(() => toast('🎯 All three missions done! You earned a streak shield 🛡️', 3200), 3000); }
+        else { state.stats.xp += 150; setTimeout(() => toast('🎯 All three missions done! +150 bonus XP', 3200), 3000); }
+        if (!state.badges.missions) state.badges.missions = Date.now();
+      }
+      renderHeader();
+    }
+    save();
+  }
+  function missionsHTML() {
+    const m = missionsToday(), done = m.ids.filter((x) => (m.prog[x] || 0) >= MISSIONS[x][2]).length;
+    return `<div class="missions"><div class="m-head"><b>🎯 Today's missions</b><span>${done}/3 · finish all 3 for a 🛡️ streak shield</span></div>
+      ${m.ids.map((id) => {
+        const [ico, text, goal] = MISSIONS[id], p = Math.min(goal, m.prog[id] || 0);
+        return `<div class="m-row ${p >= goal ? 'done' : ''}"><i>${p >= goal ? '✓' : ico}</i><span>${text}</span><em>${goal > 1 ? `${p}/${goal}` : p >= goal ? 'Done' : ''}</em><u style="width:${(p / goal) * 100}%"></u></div>`;
+      }).join('')}</div>`;
+  }
+
+  // ---- Reminders: a calendar event with an alert, so phones remind you without an app.
+  function downloadIcs(kind) {
+    const now = new Date(), start = new Date();
+    start.setHours(kind === 'pub' ? 20 : 19, 0, 0, 0);
+    if (kind === 'pub') start.setDate(start.getDate() + ((5 - start.getDay() + 7) % 7));
+    else if (start < now) start.setDate(start.getDate() + 1);
+    const dt = (d) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+    const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const title = kind === 'pub' ? '🍺 TenFold Pub Quiz Night' : '🔥 TenFold: keep your streak alive';
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TenFold//Reminders//EN', 'BEGIN:VEVENT',
+      `UID:tenfold-${kind}-${Date.now()}@tenfoldonline.com`, `DTSTAMP:${stamp}`, `DTSTART:${dt(start)}`, 'DURATION:PT15M',
+      `RRULE:FREQ=${kind === 'pub' ? 'WEEKLY' : 'DAILY'}`, `SUMMARY:${title}`, `URL:${SITE}/`,
+      `DESCRIPTION:${kind === 'pub' ? 'Live quiz with everyone from 8pm to 10pm UK time.' : 'Ten questions. One shot. Play your daily ten.'} ${SITE}/`,
+      'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = kind === 'pub' ? 'tenfold-pub-quiz.ics' : 'tenfold-daily-reminder.ics';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('Open the file to add the reminder to your calendar 📅', 2800);
+  }
+
+  // ---- 1v1 duels
+  let duelView = null;
+  function idsFromHashes(qs) {
+    const want = new Set(qs), found = new Map();
+    for (let i = 0; i < ROWS.length && found.size < want.size; i++) { const h = qHash(i); if (want.has(h) && !found.has(h)) found.set(h, i); }
+    const ids = qs.map((h) => found.get(h));
+    return ids.some((x) => x == null) ? null : ids;
+  }
+  function duelOutcome(d) {
+    const me = d.you === 2 ? d.p2 : d.you === 1 ? d.p1 : null, them = d.you === 2 ? d.p1 : d.you === 1 ? d.p2 : d.p1;
+    if (!me || !me.done) return { state: 'play', me, them };
+    if (!them || !them.done) return { state: 'wait', me, them };
+    return { state: me.score > them.score ? 'won' : me.score < them.score ? 'lost' : 'draw', me, them };
+  }
+  function countDuel(d) {
+    const o = duelOutcome(d);
+    state.duelsCounted = state.duelsCounted || {};
+    if (o.state !== 'won' || state.duelsCounted[d.code]) return;
+    state.duelsCounted[d.code] = 1;
+    state.stats.duelsWon = (state.stats.duelsWon || 0) + 1;
+    if (state.stats.duelsWon >= 5 && !state.badges.duelist) { state.badges.duelist = Date.now(); toast('⚔️ New badge: Duelist', 2600); }
+    save();
+  }
+  function duelResultHTML(d, fresh) {
+    const o = duelOutcome(d);
+    if (o.state === 'wait') {
+      return `<div class="vs-head">⚔️ Duel ${esc(d.code)}</div>
+        ${vsHTML({ name: o.me.name, score: o.me.score, sub: `${o.me.correct}/10` }, { name: o.them ? o.them.name : 'Your friend', score: null, sub: o.them ? 'playing now…' : 'waiting' })}
+        <p class="fine">${o.them ? `${esc(o.them.name)} took your duel. Their score appears here when they finish.` : 'Send the link. The first friend to open it plays the same ten questions.'}</p>
+        <button class="go" data-duel-share="${esc(d.code)}" data-score="${o.me.score}">⚔️ Send the duel link</button>`;
+    }
+    const win = o.state === 'won', lost = o.state === 'lost';
+    return `<div class="vs-head">⚔️ Duel ${esc(d.code)}</div>
+      ${vsHTML({ name: o.me.name, score: o.me.score, sub: `${o.me.correct}/10`, win }, { name: o.them.name, score: o.them.score, sub: `${o.them.correct}/10`, win: lost },
+        win ? `You win by <b>${fmt(o.me.score - o.them.score)}</b>! 🎉` : lost ? `${esc(o.them.name)} wins by <b>${fmt(o.them.score - o.me.score)}</b>.` : "It's a draw!")}
+      <button class="go" data-rematch="1">⚔️ ${lost ? 'Rematch' : 'New duel'}</button>`;
+  }
+  function bindDuelButtons(root) {
+    root.addEventListener('click', (e) => {
+      const s = e.target.closest('[data-duel-share]');
+      if (s) shareLink(linkTo(`duel=${s.dataset.duelShare}`), `⚔️ I scored ${fmt(+s.dataset.score)} on TenFold. Same ten questions, can you beat me?`);
+      if (e.target.closest('[data-rematch]')) newDuel();
+      const p = e.target.closest('[data-play-duel]');
+      if (p && duelView) playDuel(duelView);
+    });
+  }
+  async function newDuel() {
+    if (!ONLINE) return toast('Duels need an internet connection');
+    try {
+      if (!(await ensureName())) return;
+      await loadBank();
+      const ids = quickIds(), seed = (Math.random() * 1e9) | 0;
+      const d = await call('duel_create', { p_qs: ids.map(qHash), p_seed: seed });
+      startRun('duel', ids, { seed, duel: d.code, duelYou: 1 });
+    } catch (e) { toast(errText(e), 2800); }
+  }
+  async function playDuel(d) {
+    try {
+      if (!(await ensureName())) return;
+      await loadBank();
+      if (d.you !== 1) d = await call('duel_accept', { p_code: d.code });
+    } catch (e) { return toast(errText(e), 2800); }
+    const ids = idsFromHashes(d.qs);
+    if (!ids) return toast('This duel needs the newest TenFold. Reload the page and try again.', 3200);
+    const opp = d.you === 1 ? null : d.p1;
+    startRun('duel', ids, { seed: d.seed, duel: d.code, duelYou: d.you === 1 ? 1 : 2, opp: opp && opp.name, oppScore: opp && opp.done ? opp.score : null });
+  }
+  async function openDuel(code) {
+    duelView = { loading: true, code };
+    go('duel');
+    try {
+      await initOnline();
+      const d = await call('duel_get', { p_code: code });
+      duelView = d || { missing: true, code };
+    } catch (e) { duelView = { error: errText(e), code }; }
+    if (view === 'duel') render();
+  }
+  function renderDuel() {
+    lobby();
+    const d = duelView || { missing: true };
+    let body;
+    if (d.loading) body = '<p class="fine">Loading the duel…</p>';
+    else if (d.missing || d.error) body = `<p class="lede">${d.error ? esc(d.error) : "We couldn't find that duel. Check the link, or start your own."}</p><button class="go" data-rematch="1">⚔️ Start a duel</button>`;
+    else {
+      const o = duelOutcome(d);
+      if (o.state === 'play') {
+        const host = d.p1;
+        body = d.you === 1
+          ? `<h2 class="hub-title">Your duel is ready.</h2><p class="lede">Play your ten questions, then send the link to a friend.</p><button class="go" data-play-duel="1">⚔️ Play my duel</button>`
+          : `<h2 class="hub-title">${esc(host.name)} challenged you!</h2>
+            <p class="lede">Same ten questions. Higher score wins. Free to play.</p>
+            ${host.done ? vsHTML({ name: host.name, score: host.score, sub: `${host.correct}/10` }, { name: myName() || 'You', score: null, sub: 'your turn' }) : ''}
+            <button class="go" data-play-duel="1">⚔️ Accept the duel</button>`;
+      } else {
+        countDuel(d);
+        body = duelResultHTML(d);
+      }
+    }
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">1v1 duel</div>${body}
+      <button class="ghost" id="btn-duels">All my duels</button><button class="ghost" id="btn-back">Home</button></section>`;
+    bindDuelButtons(screen.querySelector('.social'));
+    $('btn-duels').addEventListener('click', () => go('duels'));
+    bindBack();
+  }
+  async function duelCard(r, fresh) {
+    const el = () => $('special-card');
+    const correct = r.answers.filter((a) => a.ok).length;
+    if (r.submit !== 'done') {
+      el().innerHTML = '<p class="fine">Sending your score…</p>';
+      try {
+        await initOnline();
+        r.duelResult = await call('duel_submit', { p_code: r.duel, p_score: r.score, p_correct: correct, p_answers: r.answers.map((a) => a.ok) });
+        r.submit = 'done';
+        save();
+      } catch (e) {
+        if (el()) { el().innerHTML = `<p class="fine">${esc(errText(e))}</p><button class="ghost" id="btn-retry-special">Try again</button>`; $('btn-retry-special').addEventListener('click', () => duelCard(r, fresh)); }
+        return;
+      }
+    }
+    if (!el()) return;
+    const d = r.duelResult, o = duelOutcome(d);
+    countDuel(d);
+    el().innerHTML = duelResultHTML(d, fresh);
+    bindDuelButtons(el());
+    if (fresh) {
+      hostSay(o.state === 'won' ? 'duelWin' : o.state === 'lost' ? 'duelLose' : 'duelSent');
+      if (o.state === 'won') confetti();
+    }
+  }
+  async function renderDuels() {
+    lobby();
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">1v1 duels · free</div>
+      <h2 class="hub-title">Duel a friend.</h2>
+      <p class="lede">Play ten questions, then send the link. Your friend plays the same ten. Higher score wins.</p>
+      <button class="go" id="btn-new-duel">⚔️ Start a new duel</button>
+      <div class="duel-list" id="duel-list">${ONLINE ? '<p class="fine">Loading your duels…</p>' : '<p class="fine">Duels need the online version.</p>'}</div>
+      <button class="ghost" id="btn-back">Back</button></section>`;
+    $('btn-new-duel').addEventListener('click', newDuel);
+    bindBack();
+    if (!ONLINE) return;
+    let list = [];
+    try { await initOnline(); list = await call('my_duels'); } catch (e) { if ($('duel-list')) $('duel-list').innerHTML = `<p class="fine">${esc(errText(e))}</p>`; return; }
+    const box = $('duel-list');
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<p class="fine">No duels yet. Start one and send it to your group chat!</p>'; return; }
+    list.forEach(countDuel);
+    box.innerHTML = list.map((d) => {
+      const o = duelOutcome(d), label = { won: 'Won', lost: 'Lost', draw: 'Draw', wait: 'Waiting', play: 'Your turn' }[o.state];
+      const opp = o.them && o.them.name ? o.them.name : 'Waiting for a friend';
+      return `<button class="duel-row" data-code="${esc(d.code)}"><span class="dr-vs">vs ${esc(opp)}</span>
+        <span class="dr-score">${o.me && o.me.done ? fmt(o.me.score) : '—'} : ${o.them && o.them.done ? fmt(o.them.score) : '—'}</span>
+        <span class="dr-state ${o.state}">${label}</span></button>`;
+    }).join('');
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-code]');
+      if (b) { duelView = list.find((x) => x.code === b.dataset.code); go('duel'); }
+    });
+  }
+
+  // ---- Friend leagues
+  let leagueCode = null, leagueJoinInfo = null;
+  async function renderLeagues() {
+    lobby();
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">Friend leagues</div>
+      <h2 class="hub-title">Play with your crew.</h2>
+      <p class="lede">Make a league, drop the code in your group chat, and battle on the daily ten. The table resets every Monday, and last week's winner wears the 👑.</p>
+      <div class="lg-list" id="lg-list">${ONLINE ? '<p class="fine">Loading your leagues…</p>' : '<p class="fine">Leagues need the online version.</p>'}</div>
+      <form class="inline-form" id="lg-create"><input id="lg-name" maxlength="24" placeholder="New league name" aria-label="League name" /><button class="go small" type="submit">Create</button></form>
+      <form class="inline-form" id="lg-join"><input id="lg-code" maxlength="6" placeholder="Join with a code" autocapitalize="characters" autocomplete="off" aria-label="League code" /><button class="ghost small" type="submit">Join</button></form>
+      <p class="form-error" id="lg-error"></p>
+      <button class="ghost" id="btn-back">Back</button></section>`;
+    bindBack();
+    const fail = (e) => { if ($('lg-error')) $('lg-error').textContent = errText(e); };
+    $('lg-create').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        if (!(await ensureName())) return;
+        const l = await call('league_create', { p_name: $('lg-name').value });
+        toast(`League created! Code ${l.code}`, 2600);
+        leagueCode = l.code; go('league');
+      } catch (err) { fail(err); }
+    });
+    $('lg-join').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        if (!(await ensureName())) return;
+        const l = await call('league_join', { p_code: $('lg-code').value });
+        toast(`You joined ${l.name}!`, 2200);
+        leagueCode = l.code; go('league');
+      } catch (err) { fail(err); }
+    });
+    if (!ONLINE) return;
+    try {
+      await initOnline();
+      const list = await call('my_leagues', { p_day: today });
+      const box = $('lg-list');
+      if (!box) return;
+      box.innerHTML = list.length ? list.map((l) => `<button class="lg-row" data-league="${esc(l.code)}"><b>${esc(l.name)}</b><span>${l.members} ${l.members === 1 ? 'player' : 'players'} · ${esc(l.code)}</span><i>›</i></button>`).join('')
+        : '<p class="fine">You\'re not in a league yet. Create one below and invite your friends.</p>';
+      box.addEventListener('click', (e) => { const b = e.target.closest('[data-league]'); if (b) { leagueCode = b.dataset.league; go('league'); } });
+    } catch (e) { if ($('lg-list')) $('lg-list').innerHTML = `<p class="fine">${esc(errText(e))}</p>`; }
+  }
+  async function renderLeague() {
+    lobby();
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">League · ${esc(leagueCode || '')}</div>
+      <h2 class="hub-title" id="lg-title">Loading…</h2><p class="fine" id="lg-sub"></p>
+      <div class="board-body" id="lg-table"></div>
+      <button class="go" id="btn-invite">📣 Invite friends</button>
+      <div class="two"><button class="ghost" id="btn-leagues">My leagues</button><button class="ghost" id="btn-leave">Leave league</button></div>
+      <button class="ghost" id="btn-back">Home</button></section>`;
+    bindBack();
+    $('btn-leagues').addEventListener('click', () => go('leagues'));
+    let d;
+    try { await initOnline(); d = await call('league_table', { p_code: leagueCode, p_day: today }); }
+    catch (e) { if ($('lg-title')) $('lg-title').textContent = errText(e); return; }
+    if (!$('lg-table')) return;
+    missionEvent('league');
+    $('lg-title').textContent = d.name;
+    $('lg-sub').innerHTML = `This week's table · ${d.days_left === 0 ? 'ends tonight' : `${d.days_left + 1} days left`}${d.champion ? ` · 👑 Last week: <b>${esc(d.champion.name)}</b>` : ''}`;
+    $('lg-table').innerHTML = `<ol class="board-list">${d.rows.map((x) => `
+      <li class="${x.me ? 'me' : ''} ${x.rank <= 3 ? 'top' : ''}"><span class="br">${MEDAL[x.rank - 1] || x.rank}</span>
+        <span class="bn"><b>${esc(x.name)}${x.champ ? ' 👑' : ''}${x.me ? ' (you)' : ''}</b><small>${x.today != null ? `Today ${fmt(x.today)}` : 'Not played today'} · ${x.games} ${x.games === 1 ? 'day' : 'days'}</small></span>
+        <span class="bv">${fmt(x.value)}</span></li>`).join('')}</ol>
+      ${d.rows.length < 2 ? '<p class="fine">Invite your friends: a league needs rivals!</p>' : ''}`;
+    if (d.champion && d.champion.name === myName() && !state.badges.crown) { state.badges.crown = Date.now(); save(); toast('👑 New badge: League champion!', 3000); }
+    $('btn-invite').addEventListener('click', () => shareLink(linkTo(`league=${d.code}`), `Join my TenFold league "${d.name}"! Daily trivia, weekly table, and the winner gets the crown 👑 Code: ${d.code}`));
+    $('btn-leave').addEventListener('click', async () => {
+      if (!window.confirm(`Leave ${d.name}?`)) return;
+      try { await call('league_leave', { p_code: d.code }); toast('You left the league'); go('leagues'); } catch (e) { toast(errText(e)); }
+    });
+  }
+  function renderLeagueJoin() {
+    lobby();
+    const l = leagueJoinInfo;
+    screen.innerHTML = `<section class="hub social"><div class="eyebrow">League invite</div>
+      ${!l ? '<p class="fine">Loading the invite…</p>' : l.missing ? '<h2 class="hub-title">League not found.</h2><p class="lede">Check the link, or make your own league.</p>'
+        : `<h2 class="hub-title">Join ${esc(l.name)}?</h2><p class="lede">${l.members} ${l.members === 1 ? 'player' : 'players'} so far. Your daily ten scores count towards the weekly table. The winner gets the 👑.</p>
+           <button class="go" id="btn-join-league">👥 Join the league</button>`}
+      <button class="ghost" id="btn-back">Home</button></section>`;
+    bindBack();
+    if ($('btn-join-league')) $('btn-join-league').addEventListener('click', async () => {
+      try {
+        if (!(await ensureName())) return;
+        await call('league_join', { p_code: l.code });
+        toast(`You joined ${l.name}!`, 2200);
+        leagueCode = l.code; go('league');
+      } catch (e) { toast(errText(e), 2800); }
+    });
+  }
+  async function openLeagueLink(code) {
+    leagueJoinInfo = null;
+    go('leaguejoin');
+    try {
+      await initOnline();
+      const l = await call('league_info', { p_code: code });
+      if (l && l.member) { leagueCode = l.code; return go('league'); }
+      leagueJoinInfo = l || { missing: true };
+    } catch { leagueJoinInfo = { missing: true }; }
+    if (view === 'leaguejoin') render();
+  }
+
+  // ---- Event leaderboards (advent and pub quiz)
+  async function eventBoardHTML(event, limit = 10) {
+    const d = await call('event_board', { p_event: event, p_limit: limit });
+    if (!d.rows.length) return '<p class="fine">No scores yet. Be the first!</p>';
+    return `<p class="fine">${fmt(d.total)} ${d.total === 1 ? 'player' : 'players'}</p><ol class="board-list">${d.rows.map((x) => `
+      <li class="${x.me ? 'me' : ''} ${x.rank <= 3 ? 'top' : ''}"><span class="br">${MEDAL[x.rank - 1] || x.rank}</span>
+      <span class="bn"><b>${esc(x.name)}${x.me ? ' (you)' : ''}</b><small>${x.correct} right${x.games > 1 ? ` · ${x.games} doors` : ''}</small></span>
+      <span class="bv">${fmt(x.value)}</span></li>`).join('')}</ol>
+      ${d.me && !d.rows.some((x) => x.me) ? `<div class="board-me"><span class="br">${fmt(d.me.rank)}</span><span class="bn"><b>${esc(d.me.name)} (you)</b></span><span class="bv">${fmt(d.me.value)}</span></div>` : ''}`;
+  }
+  async function fillBoard(elId, event, live) {
+    const paint = async () => {
+      const el = $(elId);
+      if (!el) { clearInterval(liveTimer); return; }
+      try { await initOnline(); const html = await eventBoardHTML(event); if ($(elId)) $(elId).innerHTML = html; }
+      catch { if ($(elId) && !$(elId).innerHTML) $(elId).innerHTML = '<p class="fine">Couldn\'t load the leaderboard.</p>'; }
+    };
+    await paint();
+    if (live) { clearInterval(liveTimer); liveTimer = setInterval(paint, 15000); }
+  }
+  async function eventCard(r) {
+    const el = () => $('special-card');
+    const correct = r.answers.filter((a) => a.ok).length;
+    if (r.preview) {
+      el().innerHTML = `<p class="fine">${r.mode === 'pub' ? 'Practice round, not counted. Pub Quiz Night is live on Fridays, 8pm to 10pm UK time.' : `Owner preview, not counted. Door ${r.door} opens for everyone on ${r.door} December.`}</p>`;
+      return;
+    }
+    if (r.submit !== 'done') {
+      el().innerHTML = '<p class="fine">Sending your score…</p>';
+      try {
+        if (!(await ensureName())) { el().innerHTML = '<p class="fine">Pick a leaderboard name to get on the board.</p>'; return; }
+        await call('event_submit', { p_event: r.event, p_score: r.score, p_correct: correct });
+        r.submit = 'done';
+        save();
+      } catch (e) {
+        if (!el()) return;
+        el().innerHTML = `<p class="fine">${esc(errText(e))}</p>${/closed/i.test(e.message) ? '' : '<button class="ghost" id="btn-retry-special">Try again</button>'}`;
+        if ($('btn-retry-special')) $('btn-retry-special').addEventListener('click', () => eventCard(r));
+        return;
+      }
+    }
+    if (!el()) return;
+    el().innerHTML = `<div class="vs-head">${r.mode === 'pub' ? '🍺 Tonight\'s live leaderboard' : '🎄 Advent leaderboard (all doors)'}</div><div id="event-board"></div>`;
+    fillBoard('event-board', r.mode === 'pub' ? r.event : `advent-${ADVENT_YEAR}-*`, r.mode === 'pub');
+  }
+  function renderSpecialCard(r, fresh) {
+    if (r.mode === 'daily') return beatCard(r, fresh);
+    if (r.mode === 'duel') return duelCard(r, fresh);
+    return eventCard(r);
+  }
+  function afterSpecial(r) {
+    if (r.mode === 'pub' && !r.preview) state.pubPlayed = Object.assign({}, state.pubPlayed, { [r.event]: r.score });
+    if (r.mode === 'advent' && !r.preview) state.advent = Object.assign({}, state.advent, { [r.door]: r.score });
+    if (r.mode === 'duel') missionEvent('duel');
+    r.submit = 'pending';
+  }
+
+  // ---- Friday Pub Quiz Night: 15 questions, the same for everyone, live from 8pm to 10pm UK time.
+  function pubInfo() {
+    const u = ukNow(), secs = u.h * 3600 + u.min * 60 + u.s;
+    const live = u.dow === 5 && u.h >= 20 && u.h < 22;
+    let until = ((5 - u.dow + 7) % 7) * 86400 + 20 * 3600 - secs;
+    if (until <= 0 && !live) until += 7 * 86400;
+    return { live, event: `pub-${u.y}-${pad2(u.m)}-${pad2(u.d)}`, until, endsIn: live ? 22 * 3600 - secs : 0 };
+  }
+  function pubIds(event) {
+    const r = rng(parseInt(textHash(event), 36) | 0), used = new Set(), ids = [];
+    for (const [tier, n] of [[0, 5], [1, 6], [2, 4]]) {
+      const pool = [];
+      for (let i = 0; i < ROWS.length; i++) if (ROWS[i][1] === tier && ROWS[i][2]) pool.push(i);
+      for (let k = 0; k < n && pool.length > n; k++) {
+        let id;
+        do { id = pool[Math.floor(r() * pool.length)]; } while (used.has(id));
+        used.add(id); ids.push(id);
+      }
+    }
+    return ids;
+  }
+  async function startPub(preview) {
+    const p = pubInfo();
+    if (!BANK) { toast('Loading questions…', 1200); try { await loadBank(); } catch { return toast("Couldn't load the questions. Check your connection."); } }
+    if (!preview) {
+      if (state.pubPlayed && state.pubPlayed[p.event] != null) return toast("You've played tonight. Watch the live leaderboard!");
+      try { if (!(await ensureName())) return; } catch (e) { return toast(errText(e)); }
+    }
+    const event = preview ? `practice-${Date.now()}` : p.event;
+    startRun('pub', preview ? quickIds().concat(quickIds()).slice(0, 15) : pubIds(event), { event, preview: !!preview, seed: parseInt(textHash(event), 36) | 0 });
+  }
+  function renderPub() {
+    lobby();
+    stage('mood', 'final');
+    const p = pubInfo(), played = state.pubPlayed && state.pubPlayed[p.event] != null;
+    screen.innerHTML = `<section class="hub social pub"><div class="eyebrow">Every Friday · 8pm to 10pm UK time</div>
+      <h2 class="hub-title">🍺 Pub Quiz Night</h2>
+      ${p.live ? `<div class="live-pill"><i></i>LIVE NOW · ends in ${inWords(p.endsIn)}</div>`
+        : `<div class="countdown-big"><span>Doors open in</span><b>${inWords(p.until)}</b></div>`}
+      <p class="lede">Fifteen questions, the same for everyone, with a live leaderboard. One go each. Free for everyone.</p>
+      ${p.live ? (played ? `<p class="fine">You've played tonight: <b>${fmt(state.pubPlayed[p.event])}</b> points.</p>` : '<button class="go" id="btn-pub-play">🍺 Play tonight\'s quiz</button>')
+        : `<button class="go" id="btn-pub-cal">📅 Remind me on Fridays</button>${isPremium() ? '<button class="ghost" id="btn-pub-practice">Practice round (not counted)</button>' : ''}`}
+      ${p.live ? '<div class="vs-head">Live leaderboard</div><div id="pub-board"><p class="fine">Loading…</p></div>' : ''}
+      <button class="ghost" id="btn-back">Back</button></section>`;
+    bindBack();
+    if ($('btn-pub-play')) $('btn-pub-play').addEventListener('click', () => startPub(false));
+    if ($('btn-pub-cal')) $('btn-pub-cal').addEventListener('click', () => downloadIcs('pub'));
+    if ($('btn-pub-practice')) $('btn-pub-practice').addEventListener('click', () => startPub(true));
+    if (p.live && ONLINE) fillBoard('pub-board', p.event, true);
+  }
+
+  // ---- The Christmas advent quiz: a door a day, 1 to 24 December, five Christmas questions behind each.
+  const ADVENT_YEAR = 2026;
+  function adventInfo() {
+    const u = ukNow(), owner = state.premium && state.premium.role === 'owner';
+    const inDec = u.y === ADVENT_YEAR && u.m === 12;
+    const openTo = inDec ? Math.min(24, u.d) : 0;
+    const before = u.y < ADVENT_YEAR || (u.y === ADVENT_YEAR && u.m < 12);
+    const start = Date.UTC(ADVENT_YEAR, 11, 1, 0, 0, 0); // midnight UK (GMT in winter)
+    return { openTo, before, over: !inDec && !before, owner, untilStart: Math.max(0, Math.floor((start - Date.now()) / 1000)) };
+  }
+  async function startAdvent(door) {
+    const a = adventInfo(), preview = door > a.openTo;
+    if (preview && !a.owner) return toast(`Door ${door} opens on ${door} December`);
+    if (!preview && state.advent && state.advent[door] != null) return toast(`You've opened door ${door}. Come back for the next one!`);
+    try { if (!window.ADVENT) await loadScript('advent.js'); } catch { return toast("Couldn't load the questions. Check your connection."); }
+    if (!preview && ONLINE) { try { if (!(await ensureName())) return; } catch (e) { return toast(errText(e)); } }
+    const rows = window.ADVENT[door - 1].map(([tier, q, c, w1, w2, w3]) => ['Christmas', tier, 1, q, c, w1, w2, w3]);
+    startRun('advent', rows.map((_, k) => k), { qs: rows, door, event: `advent-${ADVENT_YEAR}-${door}`, preview, seed: door * 7717 + 11 });
+  }
+  function renderAdvent() {
+    lobby();
+    const a = adventInfo(), done = state.advent || {};
+    const doors = Array.from({ length: 24 }, (_, k) => {
+      const n = k + 1, played = done[n] != null, open = n <= a.openTo;
+      const cls = played ? 'played' : open ? 'open' : 'locked';
+      return `<button class="door ${cls}" data-door="${n}" ${!open && !played && !a.owner ? 'aria-disabled="true"' : ''}>
+        <b>${n}</b><span>${played ? fmt(done[n]) : open ? 'Open me' : '🔒'}</span></button>`;
+    }).join('');
+    screen.innerHTML = `<section class="hub social advent"><div class="eyebrow">1 to 24 December · free for everyone</div>
+      <h2 class="hub-title">🎄 The TenFold Advent Quiz</h2>
+      ${a.before ? `<div class="countdown-big"><span>The first door opens in</span><b>${inWords(a.untilStart)}</b></div>` : ''}
+      <p class="lede">A new door every day with five Christmas questions. Missed one? Late doors stay open all December. Open all 24 for the 🎄 badge.</p>
+      ${a.owner && a.before ? '<p class="fine">Owner preview: you can try every door now. Preview scores are not counted.</p>' : ''}
+      <div class="doors">${doors}</div>
+      <div class="vs-head">Advent leaderboard</div><div id="advent-board">${ONLINE ? '<p class="fine">Loading…</p>' : ''}</div>
+      <button class="ghost" id="btn-back">Back</button></section>`;
+    bindBack();
+    screen.querySelector('.doors').addEventListener('click', (e) => { const b = e.target.closest('[data-door]'); if (b) startAdvent(+b.dataset.door); });
+    if (ONLINE) fillBoard('advent-board', `advent-${ADVENT_YEAR}-*`, false);
+  }
+
+  // ---- The home screen's extras
+  function featuresHTML() {
+    const p = pubInfo(), a = adventInfo();
+    const adventSub = a.before ? `Starts 1 Dec · ${inWords(a.untilStart)}` : a.over ? 'See you next Christmas' : `Door ${a.openTo} is open!`;
+    return `<div class="features">
+      <button class="feat" data-feat="duels"><i>⚔️</i><b>Duel a friend</b><span>Same ten questions · free</span></button>
+      <button class="feat" data-feat="leagues"><i>👥</i><b>Leagues</b><span>Weekly table with friends</span></button>
+      <button class="feat xmas" data-feat="advent"><i>🎄</i><b>Advent quiz</b><span>${adventSub}</span></button>
+      <button class="feat pubf ${p.live ? 'is-live' : ''}" data-feat="pub"><i>🍺</i><b>Pub Quiz Night</b><span>${p.live ? '● LIVE NOW' : `Fri 8pm · in ${inWords(p.until)}`}</span></button>
+    </div>`;
+  }
+  function bindFeatures() {
+    const f = screen.querySelector('.features');
+    if (f) f.addEventListener('click', (e) => { const b = e.target.closest('[data-feat]'); if (b) go(b.dataset.feat); });
+    const rem = $('btn-remind');
+    if (rem) rem.addEventListener('click', () => downloadIcs('daily'));
+  }
+  function streakRiskHTML() {
+    const st = state.stats;
+    if (!(st.cur >= 2 && st.lastPlayedDay === today - 1 && run.status === 'intro')) return '';
+    const now = new Date(), left = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000);
+    if (left > 8 * 3600) return '';
+    return `<div class="risk">🔥 Your <b>${st.cur}-day streak</b> ends at midnight. ${inWords(left)} left!</div>`;
+  }
+
+  // ---- Links people share: ?beat=Name, ?league=CODE, ?duel=CODE
+  function handleLinks() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch { return; }
+    const beat = q.get('beat'), league = q.get('league'), duel = q.get('duel');
+    if (!beat && !league && !duel) return;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* ignore */ }
+    if (beat && /^[A-Za-z0-9 _.-]{2,16}$/.test(beat)) {
+      state.beat = { name: beat, day: today };
+      save();
+      if (view === 'run' && run.status === 'intro') render();
+      refreshBeat();
+    }
+    if (!ONLINE) return;
+    if (league) openLeagueLink(league);
+    else if (duel) openDuel(duel);
+  }
+  const SOCIAL_VIEWS = { leagues: renderLeagues, league: renderLeague, leaguejoin: renderLeagueJoin, duels: renderDuels, duel: renderDuel, advent: renderAdvent, pub: renderPub };
 
   // ---------- Accounts (email and password) ----------
   // Players start as anonymous guests. Creating an account adds an email and password to the same
@@ -1804,7 +2587,7 @@
   renderAccount();
   // Pick an unfinished Unlimited round back up after a reload.
   const ex = state.extra;
-  if (ex && ex.status === 'playing' && ex.day === today && (isPremium() || ex.trial) && state.run.status !== 'playing') run = ex;
+  if (ex && ex.status === 'playing' && ex.day === today && (isPremium() || ex.trial || ex.free) && state.run.status !== 'playing') run = ex;
   if (ONLINE && state.run.online && state.run.status === 'playing') {
     // An online daily in progress: the server has the clock, so ask it where we are.
     screen.innerHTML = '<section class="hub"><div class="eyebrow">Reconnecting</div><h2 class="hub-title">Back to your round…</h2></section>';
@@ -1818,6 +2601,8 @@
   // Fetch the full bank quietly once the page is idle, so Unlimited starts instantly.
   setTimeout(() => loadBank().catch(() => {}), 2500);
   setInterval(tickCountdown, 1000);
+  handleLinks();
+  Music.festive = isXmas();
   pendingToasts.forEach((m, i) => setTimeout(() => toast(m, 3000), 400 + i * 3200));
   let firstVisit = false;
   try { firstVisit = !localStorage.getItem('tenfold:seen'); localStorage.setItem('tenfold:seen', '1'); } catch { /* ignore */ }

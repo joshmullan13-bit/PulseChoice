@@ -9,6 +9,11 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
   to every answer. Built with Three.js (`public/stage.js`); if WebGL or the library isn't available the game stays 2D.
 - **Mystery cases**: before question 10 you pick one of four cases hiding 25%, 50%, 75% or 100% of your score.
   Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
+- **Free social modes** (`supabase/09_social.sql`): 1v1 duels by link, friend leagues with a weekly table and a crown
+  for last week's winner, "beat my score" links, a Christmas advent quiz (`public/advent.js`, 1 to 24 December) and
+  Friday Pub Quiz Night (8pm to 10pm UK time, live leaderboard). Duel and event scores come from the player's device.
+- **Daily missions**, a picture share card for stories, calendar reminders, and a rude-name filter with player reports.
+- **Big screens**: on laptops and desktops the host fills the left of the screen and the game sits in a panel on the right.
 - **Host voice**: an Irish host recorded as audio clips (`public/voice/`). His lines are in `public/host-lines.js`;
   after changing them, re-record with `tools/voice/make_voice.py` (setup steps at the top of that file).
 - **Lifelines** (once per day each): 50:50, Freeze the clock, Double or nothing.
@@ -41,14 +46,14 @@ close that gap, at the cost of Unlimited losing those questions.
 If the server can't be reached, players can play the daily offline; that round isn't ranked.
 
 ### Tests
-- `tools/test/test_backend.js`: 50 checks of the database rules against a local PostgreSQL with
+- `tools/test/test_backend.js`: 82 checks of the database rules against a local PostgreSQL with
   `tools/test/supabase_shim.sql` (a stand-in for Supabase's auth schema and roles) and `supabase/*.sql` loaded.
 - `tools/test/fake_supabase.js`: a small stand-in for the Supabase API on top of that database, so the real app
   (with the real Supabase client library) can be played end to end in a browser.
 
 ## Game modes
 - **Daily ten** (free): the same ten questions for everyone, one attempt a day, easy to hard.
-- **Unlimited** ($3.99/month, first Quick Ten free):
+- **Unlimited** (£3.99/month, first Quick Ten free):
   - **Quick Ten**: ten fresh questions with the final wager.
   - **Survival**: keep answering until you lose three lives; easy for 5, medium until 15, then hard. Free players get
     one free run a day, and surviving 30 questions wins 24 hours of Unlimited (subscribers win a streak shield).
@@ -59,7 +64,7 @@ If the server can't be reached, players can play the daily offline; that round i
 ## Payments and unlock codes
 Settings live in `public/config.js` (`paymentLink`, `price`, `shareUrl`). Unlock-code hashes are `CODE_HASHES` at the top of `public/app.js`.
 
-- **Taking payments:** create a $3.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
+- **Taking payments:** create a £3.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
   Until then the Subscribe button says subscriptions aren't open yet.
 - **Unlocking:** Unlimited turns on with an unlock code, typed in Settings or opened as a link ending in `#<code>`.
   Only SHA-256 hashes of the codes are in the source. There is an owner code and a subscriber code; put the

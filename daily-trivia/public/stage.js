@@ -1,7 +1,6 @@
 // TenFold 3D stage: a game-show table with a host, mood lighting and four mystery cases.
 // Everything is built from simple shapes (no model files). The game UI stays in HTML on top;
-// this only draws the scene behind it. If WebGL or the library isn't available, the game simply
-// keeps its 2D look. Exposes window.Stage and fires a 'stage-ready' event once running.
+// this only draws the scene behind it. Exposes window.Stage and fires a 'stage-ready' event once running.
 // The 3D library is loaded with a dynamic import, so if it can't be downloaded (offline, blocked,
 // very old phone) nothing breaks: the game just stays 2D.
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
@@ -25,13 +24,15 @@ function start() {
   scene.background = new THREE.Color(0x06070c);
   scene.fog = new THREE.Fog(0x06070c, 6, 16);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 40);
-  const lookAt = new THREE.Vector3();
 
   // ---------------------------------------------------------------- Lights
   scene.add(new THREE.HemisphereLight(0x8fa0ff, 0x0a0a0a, 0.55));
   const key = new THREE.DirectionalLight(0xffe2c4, 1.6);
   key.position.set(1.5, 3.5, 4);
   scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9fb4ff, 0.45);
+  fill.position.set(-3, 2, 2);
+  scene.add(fill);
   const spot = new THREE.SpotLight(0xffffff, 55, 14, 0.55, 0.65, 1.2);
   spot.position.set(0, 6, 0.4);
   spot.target.position.set(0, 0.8, -0.4);
@@ -39,6 +40,10 @@ function start() {
   const glow = new THREE.PointLight(AMBER, 7, 7, 1.5);
   glow.position.set(0, 1.1, 0);
   scene.add(glow);
+  // Two coloured spotlights that sweep the back of the room.
+  const sweepL = new THREE.SpotLight(0xa86bff, 30, 16, 0.22, 0.6, 1.2), sweepR = new THREE.SpotLight(0x4d7cff, 30, 16, 0.22, 0.6, 1.2);
+  sweepL.position.set(-4, 5, 2); sweepR.position.set(4, 5, 2);
+  scene.add(sweepL, sweepL.target, sweepR, sweepR.target);
 
   // ---------------------------------------------------------------- Floor and room
   const floorTex = (() => {
@@ -54,6 +59,15 @@ function start() {
   const floorRing = new THREE.Mesh(new THREE.RingGeometry(3.1, 3.16, 96), new THREE.MeshBasicMaterial({ color: AMBER, transparent: true, opacity: 0.35 }));
   floorRing.rotation.x = -Math.PI / 2; floorRing.position.y = 0.01;
   scene.add(floorRing);
+  // A ring of light panels behind the host, like a TV studio set.
+  const panelMat = new THREE.MeshBasicMaterial({ color: AMBER.clone(), transparent: true, opacity: 0.16 });
+  for (let i = 0; i < 9; i++) {
+    const a = -0.9 + (i / 8) * 1.8;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), panelMat);
+    p.position.set(Math.sin(a) * 6.5, 2.2, -Math.cos(a) * 6.5 - 0.5);
+    p.lookAt(0, 2.2, 0);
+    scene.add(p);
+  }
 
   // ---------------------------------------------------------------- Table
   const TABLE_Y = 0.8;
@@ -70,68 +84,151 @@ function start() {
   inner.rotation.x = -Math.PI / 2; inner.position.y = TABLE_Y + 0.002;
   table.add(top, stem, rim, inner);
   scene.add(table);
-  // A slowly turning hologram ring above the middle of the table.
   const holoMat = new THREE.MeshBasicMaterial({ color: AMBER.clone(), transparent: true, opacity: 0.55 });
   const holo = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.012, 6, 64), holoMat);
   holo.position.set(0, TABLE_Y + 0.55, -0.1);
   scene.add(holo);
 
   // ---------------------------------------------------------------- Host
+  // A jointed figure: shoulders and elbows bend, so he can rest his hands on the table, wave,
+  // point, pump a fist, wince and clap. His jaw follows the loudness of his recorded voice.
   const HOST_Z = -1.55;
-  const suit = new THREE.MeshStandardMaterial({ color: 0x1b1f30, roughness: 0.55, metalness: 0.15 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd6a07a, roughness: 0.65 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x111218, roughness: 0.5 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x1c2238, roughness: 0.5, metalness: 0.1 });
+  const lapelMat = new THREE.MeshStandardMaterial({ color: 0x10131f, roughness: 0.35, metalness: 0.2 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.7 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe3ad8c, roughness: 0.55, emissive: 0x401408, emissiveIntensity: 0.16 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x7a3418, roughness: 0.8 });
+  const lipMat = new THREE.MeshStandardMaterial({ color: 0xb4645a, roughness: 0.45 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x3a0d10, roughness: 0.9 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
+  const irisMat = new THREE.MeshStandardMaterial({ color: 0x3c8a62, roughness: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.3 });
+  const tieMat = new THREE.MeshStandardMaterial({ color: AMBER, roughness: 0.4, emissive: AMBER, emissiveIntensity: 0.25 });
   const host = new THREE.Group();
   host.position.set(0, 0, HOST_Z);
   const chair = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.7, 0.12), new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: 0.4, metalness: 0.5 }));
   chair.position.set(0, 1.25, -0.42);
   const chairEdge = new THREE.Mesh(new THREE.BoxGeometry(1.17, 0.03, 0.14), rimMat);
   chairEdge.position.set(0, 2.11, -0.42);
-  const body = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.5, 8, 20), suit);
-  torso.position.y = 1.2;
-  const shirt = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.34), new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.8 }));
-  shirt.position.set(0, 1.38, 0.35);
-  const tieMat = new THREE.MeshStandardMaterial({ color: AMBER, roughness: 0.4, emissive: AMBER, emissiveIntensity: 0.25 });
-  const tieL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), tieMat);
-  tieL.rotation.z = Math.PI / 2; tieL.position.set(-0.055, 1.52, 0.37);
-  const tieR = tieL.clone(); tieR.rotation.z = -Math.PI / 2; tieR.position.x = 0.055;
-  const armGeo = new THREE.CapsuleGeometry(0.09, 0.42, 6, 12);
-  const armL = new THREE.Mesh(armGeo, suit); armL.position.set(-0.4, 1.12, 0.22); armL.rotation.set(-0.9, 0, 0.25);
-  const armR = new THREE.Mesh(armGeo, suit); armR.position.set(0.4, 1.12, 0.22); armR.rotation.set(-0.9, 0, -0.25);
-  const handGeo = new THREE.SphereGeometry(0.075, 16, 12);
-  const handL = new THREE.Mesh(handGeo, skin); handL.position.set(-0.38, TABLE_Y + 0.05, 0.5);
-  const handR = new THREE.Mesh(handGeo, skin); handR.position.set(0.38, TABLE_Y + 0.05, 0.5);
-  body.add(torso, shirt, tieL, tieR, armL, armR);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.14, 12), skin);
-  neck.position.y = 1.62;
-  const head = new THREE.Group();
-  head.position.y = 1.86;
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26, 32, 24), skin);
-  skull.scale.set(1, 1.1, 1);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.275, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.45), dark);
-  hair.position.y = 0.04; hair.rotation.x = -0.25;
-  const eyeGeo = new THREE.SphereGeometry(0.033, 12, 10);
-  const eyeL = new THREE.Mesh(eyeGeo, dark); eyeL.position.set(-0.09, 0.04, 0.23);
-  const eyeR = new THREE.Mesh(eyeGeo, dark); eyeR.position.set(0.09, 0.04, 0.23);
-  const shineGeo = new THREE.SphereGeometry(0.01, 6, 6), shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const shineL = new THREE.Mesh(shineGeo, shineMat); shineL.position.set(0.012, 0.014, 0.028); eyeL.add(shineL);
-  const shineR = shineL.clone(); eyeR.add(shineR);
-  const browGeo = new THREE.BoxGeometry(0.085, 0.016, 0.02);
-  const browL = new THREE.Mesh(browGeo, dark); browL.position.set(-0.09, 0.12, 0.225); browL.rotation.z = 0.08;
-  const browR = new THREE.Mesh(browGeo, dark); browR.position.set(0.09, 0.12, 0.225); browR.rotation.z = -0.08;
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.02), new THREE.MeshStandardMaterial({ color: 0x5a1f22, roughness: 0.6 }));
-  mouth.position.set(0, -0.11, 0.235);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), skin);
-  nose.position.set(0, -0.02, 0.26);
-  const earGeo = new THREE.SphereGeometry(0.05, 10, 8);
-  const earL = new THREE.Mesh(earGeo, skin); earL.position.set(-0.26, 0, 0); earL.scale.set(0.5, 1, 0.8);
-  const earR = earL.clone(); earR.position.x = 0.26;
-  head.add(skull, hair, eyeL, eyeR, browL, browR, mouth, nose, earL, earR);
-  host.add(chair, chairEdge, body, neck, head, handL, handR);
+  host.add(chair, chairEdge);
+
+  const body = new THREE.Group(); // leans and sways; everything above the table hangs off it
+  body.position.y = 0.95;
+  host.add(body);
+  const prof = [[0, 0], [0.3, 0], [0.32, 0.14], [0.34, 0.32], [0.4, 0.5], [0.42, 0.57], [0.34, 0.64], [0.14, 0.68], [0, 0.68]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), suit);
+  torso.scale.z = 0.62;
+  const chest = new THREE.Group(); // breathes
+  chest.add(torso);
+  body.add(chest);
+  const tri = (pts, mat, z) => {
+    const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(([x, y]) => s.lineTo(x, y));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mat); m.position.z = z; return m;
+  };
+  const front = new THREE.Group(); front.position.set(0, 0, 0.005); front.rotation.x = -0.12;
+  front.add(tri([[-0.1, 0.66], [0.1, 0.66], [0, 0.3]], shirtMat, 0.215));
+  front.add(tri([[-0.1, 0.66], [-0.2, 0.62], [-0.02, 0.26]], lapelMat, 0.222));
+  front.add(tri([[0.1, 0.66], [0.2, 0.62], [0.02, 0.26]], lapelMat, 0.222));
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.28, 0.012), tieMat); tie.position.set(0, 0.48, 0.23);
+  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.03), tieMat); knot.position.set(0, 0.63, 0.225);
+  front.add(tie, knot);
+  chest.add(front);
+  const shoulderGeo = new THREE.SphereGeometry(0.13, 20, 14);
+  [-1, 1].forEach((sd) => { const s = new THREE.Mesh(shoulderGeo, suit); s.position.set(sd * 0.36, 0.58, 0); s.scale.set(1, 0.85, 0.85); chest.add(s); });
+
+  function makeArm(sd) {
+    const shoulder = new THREE.Group(); shoulder.position.set(sd * 0.38, 0.56, 0.02);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 6, 12), suit); upper.position.y = -0.19;
+    const elbow = new THREE.Group(); elbow.position.y = -0.37;
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 6, 12), suit); fore.position.y = -0.16;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.04, 14), shirtMat); cuff.position.y = -0.33;
+    const hand = new THREE.Group(); hand.position.y = -0.4;
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), skin); palm.scale.set(0.85, 1.1, 0.55);
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.045, 4, 8), skin); thumb.position.set(-sd * 0.05, 0.01, 0.03); thumb.rotation.z = sd * 0.6;
+    hand.add(palm, thumb);
+    elbow.add(fore, cuff, hand);
+    shoulder.add(upper, elbow);
+    chest.add(shoulder);
+    return { shoulder, elbow, hand, sd };
+  }
+  const arms = { L: makeArm(-1), R: makeArm(1) };
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.16, 14), skin);
+  neck.position.y = 0.74;
+  body.add(neck);
+  const head = new THREE.Group(); head.position.y = 0.95;
+  body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.21, 32, 24), skin); skull.scale.set(0.95, 1.08, 1);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.04, 0.02);
+  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), skin);
+  chin.scale.set(0.95, 0.85, 1); chin.position.y = -0.02;
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.178, 24, 16, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44), hairMat);
+  beard.scale.set(0.97, 0.9, 1.02); beard.position.y = -0.02;
+  const lowerLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.055, 4, 8), lipMat);
+  lowerLip.rotation.z = Math.PI / 2; lowerLip.position.set(0, -0.062, 0.168);
+  jaw.add(chin, beard, lowerLip);
+  const mouthIn = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 10), mouthMat);
+  mouthIn.scale.set(1.25, 0.3, 0.4); mouthIn.position.set(0, -0.085, 0.165);
+  const upperLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.06, 4, 8), lipMat);
+  upperLip.rotation.z = Math.PI / 2; upperLip.position.set(0, -0.07, 0.178);
+  const tache = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.08, 4, 8), hairMat);
+  tache.rotation.z = Math.PI / 2; tache.position.set(0, -0.052, 0.18);
+  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.218, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hairMat);
+  hairTop.scale.set(0.97, 1.12, 1.03); hairTop.position.y = 0.012; hairTop.rotation.x = -0.18;
+  const quiff = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 6, 12), hairMat);
+  quiff.rotation.set(0.5, 0, Math.PI / 2); quiff.position.set(0.01, 0.2, 0.1); quiff.scale.set(1, 1, 0.8);
+  const sideburnGeo = new THREE.BoxGeometry(0.03, 0.12, 0.06);
+  const sbL = new THREE.Mesh(sideburnGeo, hairMat); sbL.position.set(-0.195, 0.0, 0.03);
+  const sbR = sbL.clone(); sbR.position.x = 0.195;
+  const earGeo = new THREE.SphereGeometry(0.05, 12, 10);
+  const earL = new THREE.Mesh(earGeo, skin); earL.position.set(-0.205, 0.01, -0.01); earL.scale.set(0.45, 1, 0.75);
+  const earR = earL.clone(); earR.position.x = 0.205;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), skin); nose.scale.set(0.75, 1, 1.15); nose.position.set(0, -0.015, 0.2);
+  const cheekGeo = new THREE.SphereGeometry(0.05, 12, 10);
+  const cheekL = new THREE.Mesh(cheekGeo, skin); cheekL.position.set(-0.09, -0.035, 0.15);
+  const cheekR = cheekL.clone(); cheekR.position.x = 0.09;
+  function makeEye(sd) {
+    const g = new THREE.Group(); g.position.set(sd * 0.072, 0.035, 0.168);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), white);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 10), irisMat); iris.position.z = 0.02; iris.scale.z = 0.5;
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), dark); pupil.position.z = 0.028;
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); shine.position.set(0.006, 0.006, 0.031);
+    const look = new THREE.Group(); look.add(iris, pupil, shine);
+    g.add(ball, look);
+    head.add(g);
+    return { g, look };
+  }
+  const eyes = [makeEye(-1), makeEye(1)];
+  const browGeo = new THREE.CapsuleGeometry(0.011, 0.055, 4, 8);
+  const browL = new THREE.Mesh(browGeo, hairMat); browL.rotation.z = Math.PI / 2 + 0.08; browL.position.set(-0.075, 0.095, 0.19);
+  const browR = new THREE.Mesh(browGeo, hairMat); browR.rotation.z = Math.PI / 2 - 0.08; browR.position.set(0.075, 0.095, 0.19);
+  // Santa hat for December.
+  const hat = new THREE.Group();
+  const hatRed = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.7 }), fur = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 1 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 24), hatRed); cone.position.y = 0.17; cone.rotation.z = -0.35; cone.position.x = 0.05;
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.04, 10, 32), fur); brim.rotation.x = Math.PI / 2;
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), fur); pom.position.set(0.16, 0.3, 0);
+  hat.add(cone, brim, pom); hat.position.set(0, 0.17, -0.01); hat.rotation.x = -0.15; hat.visible = false;
+  head.add(skull, jaw, mouthIn, upperLip, tache, hairTop, quiff, sbL, sbR, earL, earR, nose, cheekL, cheekR, browL, browR, hat);
   scene.add(host);
 
-  // ---------------------------------------------------------------- Dust in the spotlight
+  // Arm poses: shoulder forward (sx, negative = forward), out to the side (sz) and elbow bend (ex).
+  const POSES = {
+    rest: { L: [-0.5, 0.0, -1.05], R: [-0.5, 0.0, -1.05], lean: 0.04 },
+    talk: { L: [-0.5, 0.0, -1.05], R: [-0.45, 0.35, -1.55], lean: 0.03 },
+    wave: { L: [-0.5, 0.0, -1.05], R: [-0.2, 1.25, -1.9], lean: 0 },
+    pump: { L: [-0.5, 0.0, -1.05], R: [-0.55, 0.45, -2.55], lean: -0.06 },
+    wince: { L: [-0.9, 0.15, -2.2], R: [-0.9, 0.15, -2.2], lean: 0.05 },
+    point: { L: [-0.5, 0.0, -1.05], R: [-1.3, 0.3, -0.25], lean: 0.1 },
+    clap: { L: [-0.85, 0.42, -0.9], R: [-0.85, 0.42, -0.9], lean: 0.02 },
+    shrug: { L: [-0.25, 0.55, -1.7], R: [-0.25, 0.55, -1.7], lean: -0.02 },
+    steeple: { L: [-0.5, 0.18, -1.55], R: [-0.5, 0.18, -1.55], lean: 0.12 },
+  };
+  const poseNow = { L: [...POSES.rest.L], R: [...POSES.rest.R], lean: 0 };
+  let gestureName = 'rest', gestureUntil = 0, baseGesture = 'rest';
+
+  // ---------------------------------------------------------------- Dust (snow in December)
   const DUST = 260;
   const dustPos = new Float32Array(DUST * 3);
   for (let i = 0; i < DUST; i++) {
@@ -151,11 +248,11 @@ function start() {
   const dustMat = new THREE.PointsMaterial({ size: 0.05, map: dotTex, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffd9a0 });
   const dust = new THREE.Points(dustGeo, dustMat);
   scene.add(dust);
+  let snowing = false;
 
   // ---------------------------------------------------------------- Survival lives (three lights by the player)
-  const lifeMat = () => new THREE.MeshBasicMaterial({ color: RED.clone() });
   const lifeLights = [0, 1, 2].map((i) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), lifeMat());
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: RED.clone() }));
     m.position.set(-0.22 + i * 0.22, TABLE_Y + 0.07, -0.75);
     m.visible = false;
     scene.add(m);
@@ -179,7 +276,6 @@ function start() {
     handle.position.y = 0.15;
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.1), new THREE.MeshBasicMaterial({ map: labelTexture(String(i + 1), '#1a1408', '#ffb020') }));
     plate.position.set(0, 0, 0.0605);
-    // The front lid swings down from its bottom edge to show the label inside.
     const lidPivot = new THREE.Group(); lidPivot.position.set(0, -0.14, 0.061);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.28, 0.012), metal); lid.position.y = 0.14;
     const lidPlate = plate.clone(); lidPlate.position.set(0, 0.14, 0.007);
@@ -204,20 +300,32 @@ function start() {
   }
 
   // ---------------------------------------------------------------- State driven by the game
-  const target = { color: AMBER.clone(), glow: 7, intensity: 0 };
+  const target = { color: AMBER.clone(), glow: 7 };
   let flashUntil = 0, flashColor = null, talkUntil = 0, nodUntil = 0, shakeUntil = 0, blinkAt = 0, pickHandler = null, casesShown = false;
+  let smileUntil = 0, frownUntil = 0, glanceAt = 0, glance = { x: 0, y: 0, until: 0 }, voiceLevel = null, jawOpen = 0, moodName = 'lobby';
   const cur = { color: AMBER.clone() };
 
+  // Camera: phones see the host in the top third; wide screens see him large on the left, with the game on the right.
+  const camBase = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camWant = new THREE.Vector3(), lookWant = new THREE.Vector3();
+  let wide = false;
   function layout() {
-    const w = window.innerWidth, h = window.innerHeight, aspect = w / h;
+    const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
-    camera.aspect = aspect;
-    // Framed so the host fills the top third (hair at ~12% of the height, hands at ~35%) and the
-    // game UI below never covers him. Vertical framing doesn't depend on the screen's width.
-    camera.fov = 62;
-    camera.position.set(0, 1.9, 4.0);
-    lookAt.set(0, -0.1, -1.0);
-    camera.lookAt(lookAt);
+    camera.aspect = w / h;
+    wide = w >= 1000 && w / h >= 1.25;
+    if (wide) {
+      camera.fov = 34;
+      camBase.pos.set(0, 1.95, 3.6); camBase.look.set(0, 1.28, -1.4);
+      camera.setViewOffset(w, h, w * 0.2, 0, w, h);
+    } else {
+      camera.fov = 62;
+      camBase.pos.set(0, 1.9, 4.0); camBase.look.set(0, -0.1, -1.0);
+      camera.clearViewOffset();
+    }
+    // The sweeping coloured lights only on big screens: phones keep fewer lights so they stay smooth.
+    sweepL.visible = sweepR.visible = wide;
+    camPos.copy(camBase.pos); camLook.copy(camBase.look);
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', layout);
@@ -235,11 +343,16 @@ function start() {
   }, { passive: true });
 
   // ---------------------------------------------------------------- Render loop (pauses when hidden)
+  const damp = (k, dt) => 1 - Math.pow(k, dt);
+  function applyArm(arm, p, t, extra) {
+    arm.shoulder.rotation.x = p[0] + (extra ? extra[0] : 0);
+    arm.shoulder.rotation.z = arm.sd * (p[1] + (extra ? extra[1] : 0));
+    arm.elbow.rotation.x = p[2] + (extra ? extra[2] : 0);
+  }
   let last = performance.now(), running = true, frames = 0, slowSum = 0;
   function frame(now) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
-    // Keep it smooth on slower phones: drop the resolution a step if frames are slow.
     frames++; slowSum += now - last;
     if (frames === 60) {
       if (slowSum / 60 > 26 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
@@ -258,42 +371,90 @@ function start() {
 
     // Mood colour, with a short flash for right and wrong answers.
     const want = now < flashUntil ? flashColor : target.color;
-    cur.color.lerp(want, 1 - Math.pow(0.001, dt));
-    rimMat.color.copy(cur.color); innerMat.color.copy(cur.color); holoMat.color.copy(cur.color);
+    cur.color.lerp(want, damp(0.001, dt));
+    rimMat.color.copy(cur.color); innerMat.color.copy(cur.color); holoMat.color.copy(cur.color); panelMat.color.copy(cur.color);
     tieMat.color.copy(cur.color); tieMat.emissive.copy(cur.color); floorRing.material.color.copy(cur.color);
     glow.color.copy(cur.color);
-    glow.intensity += ((now < flashUntil ? 14 : target.glow) - glow.intensity) * (1 - Math.pow(0.01, dt));
+    glow.intensity += ((now < flashUntil ? 14 : target.glow) - glow.intensity) * damp(0.01, dt);
+    sweepL.target.position.set(Math.sin(t * 0.4) * 3, 0, -4); sweepR.target.position.set(Math.cos(t * 0.33) * 3, 0, -4);
 
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
     holo.rotation.z = t * 0.5;
     holo.position.y = TABLE_Y + 0.55 + Math.sin(t * 1.3) * 0.03;
 
-    // Host: breathing, looking around, blinking, talking, nodding and head-shaking.
-    body.scale.y = 1 + Math.sin(t * 1.6) * 0.012;
-    head.rotation.y = Math.sin(t * 0.35) * 0.12 + (now < shakeUntil ? Math.sin(t * 22) * 0.22 : 0);
-    head.rotation.x = Math.sin(t * 0.5) * 0.04 + (now < nodUntil ? Math.abs(Math.sin(t * 9)) * 0.16 : 0);
-    head.rotation.z = Math.sin(t * 0.27) * 0.03;
-    if (now > blinkAt) blinkAt = now + 2500 + Math.random() * 3500;
-    const blink = now > blinkAt - 120 ? 0.1 : 1;
-    eyeL.scale.y = eyeR.scale.y = blink;
+    // ---- Host
     const talking = now < talkUntil;
-    mouth.scale.y = talking ? 1 + Math.abs(Math.sin(t * 17)) * 3.5 : 1;
-    mouth.scale.x = talking ? 0.85 + Math.abs(Math.sin(t * 7)) * 0.2 : 1;
-    browL.position.y = browR.position.y = 0.12 + (talking ? Math.abs(Math.sin(t * 5)) * 0.012 : 0);
-    handR.position.y = TABLE_Y + 0.05 + (talking ? Math.abs(Math.sin(t * 3)) * 0.05 : 0);
+    if (now > gestureUntil) gestureName = talking && baseGesture === 'rest' ? 'talk' : baseGesture;
+    const pose = POSES[gestureName] || POSES.rest;
+    const k = damp(0.0005, dt);
+    for (const s of ['L', 'R']) for (let j = 0; j < 3; j++) poseNow[s][j] += (pose[s][j] - poseNow[s][j]) * k;
+    poseNow.lean += (pose.lean - poseNow.lean) * k;
+    // Little movements on top of the pose, so he never freezes.
+    const wav = gestureName === 'wave' ? [0, Math.sin(t * 9) * 0.25, 0] : null;
+    const tlk = gestureName === 'talk' ? [Math.sin(t * 2.3) * 0.12, Math.sin(t * 1.7) * 0.08, Math.sin(t * 3.1) * 0.18] : null;
+    const clp = gestureName === 'clap' ? [0, -Math.abs(Math.sin(t * 9)) * 0.2, 0] : null;
+    const pmp = gestureName === 'pump' ? [Math.sin(t * 12) * 0.12, 0, Math.sin(t * 12) * 0.15] : null;
+    applyArm(arms.L, poseNow.L, t, clp);
+    applyArm(arms.R, poseNow.R, t, wav || tlk || clp || pmp);
+    body.rotation.x = poseNow.lean + Math.sin(t * 0.7) * 0.01;
+    body.rotation.z = Math.sin(t * 0.4) * 0.018;
+    body.rotation.y = Math.sin(t * 0.23) * 0.04;
+    chest.scale.set(1 + Math.sin(t * 1.6) * 0.008, 1 + Math.sin(t * 1.6) * 0.012, 1);
+    chest.position.y = gestureName === 'shrug' || gestureName === 'wince' ? Math.min(0.04, chest.position.y + dt * 0.3) : Math.max(0, chest.position.y - dt * 0.3);
 
-    // Dust drifts up through the light.
+    // Head: follows the conversation, glances around now and then, nods and shakes.
+    if (now > glanceAt) { glanceAt = now + 3000 + Math.random() * 5000; glance = { x: (Math.random() - 0.5) * 0.12, y: (Math.random() - 0.5) * 0.5, until: now + 700 + Math.random() * 800 }; }
+    const gl = now < glance.until && !talking ? glance : { x: 0, y: 0 };
+    const caseLook = casesShown ? 0.22 : 0;
+    const hx = gl.x + caseLook + Math.sin(t * 0.5) * 0.03 + (now < nodUntil ? Math.abs(Math.sin(t * 9)) * 0.16 : 0) + (talking ? Math.sin(t * 4.3) * 0.025 : 0);
+    const hy = gl.y + Math.sin(t * 0.35) * 0.08 + (now < shakeUntil ? Math.sin(t * 20) * 0.2 : 0) + (talking ? Math.sin(t * 2.1) * 0.05 : 0);
+    head.rotation.x += (hx - head.rotation.x) * damp(0.002, dt);
+    head.rotation.y += (hy - head.rotation.y) * damp(0.002, dt);
+    head.rotation.z = Math.sin(t * 0.27) * 0.03 + (talking ? Math.sin(t * 1.3) * 0.03 : 0);
+    // Eyes: look at the camera (or the cases), with tiny darting movements.
+    const sacc = Math.sin(t * 3.7) * Math.sin(t * 1.1) > 0.6 ? 0.08 : 0;
+    eyes.forEach((e) => { e.look.rotation.y = -hy * 0.6 + sacc * 0.5; e.look.rotation.x = caseLook * 1.4 + gl.x; });
+    if (now > blinkAt) blinkAt = now + 2200 + Math.random() * 3800;
+    const smiling = now < smileUntil, frowning = now < frownUntil;
+    const blink = now > blinkAt - 110 ? 0.1 : smiling ? 0.7 : 1;
+    eyes.forEach((e) => { e.g.scale.y = blink; });
+    // Jaw: driven by the loudness of his voice when it's playing, else a simple talking motion.
+    let open = 0;
+    if (talking) {
+      const lv = voiceLevel ? voiceLevel() : -1;
+      open = lv >= 0 ? Math.min(1, lv * 9) : Math.abs(Math.sin(t * 15)) * 0.7 * (0.6 + 0.4 * Math.sin(t * 4.7));
+    }
+    jawOpen += (open - jawOpen) * damp(0.00001, dt);
+    jaw.rotation.x = jawOpen * 0.32;
+    mouthIn.scale.y = 0.3 + jawOpen * 1.9;
+    mouthIn.position.y = -0.085 - jawOpen * 0.02;
+    const wide2 = smiling ? 1.25 : frowning ? 0.85 : 1;
+    mouthIn.scale.x = 1.25 * wide2; upperLip.scale.y = lowerLip.scale.y = wide2;
+    cheekL.position.y = cheekR.position.y = -0.035 + (smiling ? 0.012 : 0);
+    const browUp = (talking ? Math.abs(Math.sin(t * 5)) * 0.01 : 0) + (smiling ? 0.012 : 0) - (frowning ? 0.01 : 0) + (casesShown ? 0.012 : 0);
+    browL.position.y = browR.position.y = 0.095 + browUp;
+    browL.rotation.z = Math.PI / 2 + 0.08 + (frowning ? -0.25 : 0);
+    browR.rotation.z = Math.PI / 2 - 0.08 - (frowning ? -0.25 : 0);
+
+    // Dust drifts up through the light; in December it snows.
     const pos = dustGeo.attributes.position;
     for (let i = 0; i < DUST; i++) {
-      let y = pos.array[i * 3 + 1] + dt * 0.08;
-      if (y > 4.5) y = 0;
+      let y = pos.array[i * 3 + 1] + dt * (snowing ? -0.35 : 0.08);
+      if (snowing) pos.array[i * 3] += Math.sin(t + i) * dt * 0.08;
+      if (y > 4.5) y = 0; else if (y < 0) y = 4.5;
       pos.array[i * 3 + 1] = y;
     }
     pos.needsUpdate = true;
 
-    // A gentle camera sway so the room feels alive.
-    camera.position.x = Math.sin(t * 0.2) * 0.06;
-    camera.lookAt(lookAt);
+    // Camera: drifts gently, and moves in for the final question.
+    const push = moodName === 'final' ? 0.45 : moodName === 'question' || moodName === 'survival' ? 0.15 : moodName === 'done' ? -0.1 : 0;
+    camWant.copy(camBase.pos); camWant.z -= push * (wide ? 0.9 : 0.6); camWant.y -= push * (wide ? 0.08 : 0.02);
+    camWant.x += Math.sin(t * 0.2) * (wide ? 0.12 : 0.06);
+    lookWant.copy(camBase.look);
+    camPos.lerp(camWant, damp(0.25, dt));
+    camLook.lerp(lookWant, damp(0.25, dt));
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
 
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -309,17 +470,30 @@ function start() {
     ok: true,
     // 'lobby' | 'question' | 'final' | 'survival' | 'done'. level 0..1 makes Survival redder.
     mood(name, level = 0) {
+      moodName = name;
+      baseGesture = name === 'final' ? 'steeple' : 'rest';
       if (name === 'final') { target.color.copy(VIOLET); target.glow = 10; }
       else if (name === 'survival') { target.color.copy(AMBER).lerp(RED, Math.min(1, level)); target.glow = 7 + level * 5; }
       else if (name === 'question') { target.color.copy(AMBER).lerp(WHITE, 0.08); target.glow = 8; }
       else { target.color.copy(AMBER); target.glow = 6.5; }
     },
     react(kind) {
+      const now = performance.now();
       flashColor = kind === 'right' ? GREEN : RED;
-      flashUntil = performance.now() + 650;
-      if (kind === 'right') nodUntil = performance.now() + 700; else shakeUntil = performance.now() + 600;
+      flashUntil = now + 650;
+      if (kind === 'right') { nodUntil = now + 700; smileUntil = now + 1600; if (Math.random() < 0.55) Stage.gesture(Math.random() < 0.7 ? 'pump' : 'clap', 1100); }
+      else { shakeUntil = now + 600; frownUntil = now + 1500; Stage.gesture(Math.random() < 0.5 ? 'wince' : 'shrug', 1100); }
     },
+    gesture(name, ms = 1500) { if (POSES[name]) { gestureName = name; gestureUntil = performance.now() + ms; } },
+    smile(ms = 1500) { smileUntil = performance.now() + ms; },
     talk(ms) { talkUntil = performance.now() + ms; },
+    voice(fn) { voiceLevel = typeof fn === 'function' ? fn : null; },
+    season(name) {
+      const xmas = name === 'xmas';
+      hat.visible = xmas;
+      snowing = xmas;
+      dustMat.color.set(xmas ? 0xffffff : 0xffd9a0); dustMat.size = xmas ? 0.07 : 0.05; dustMat.opacity = xmas ? 0.75 : 0.5;
+    },
     lives(n) {
       lifeLights.forEach((m, i) => {
         m.visible = n != null;
@@ -330,6 +504,7 @@ function start() {
     showCases() {
       if (casesShown) return;
       casesShown = true;
+      Stage.gesture('point', 1400);
       cases.forEach((c, i) => {
         c.visible = true;
         c.userData.lidPivot.rotation.x = 0;
@@ -351,6 +526,7 @@ function start() {
       await tween(450, (p) => { chosen.position.z = home.z + 0.35 * p; chosen.position.y = home.y + 0.08 * Math.sin(p * Math.PI); });
       await open(chosen, fracs[index], true);
       nodUntil = performance.now() + 500;
+      if (fracs[index] >= 0.75) { Stage.gesture('clap', 1300); smileUntil = performance.now() + 1500; } else Stage.gesture('shrug', 900);
       await new Promise((r) => setTimeout(r, 500));
       await Promise.all(cases.map((c, i) => (i === index ? null : open(c, fracs[i], false))));
     },

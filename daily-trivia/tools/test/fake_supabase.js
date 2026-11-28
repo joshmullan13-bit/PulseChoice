@@ -96,7 +96,9 @@ http.createServer(async (req, res) => {
         await client.query(`set local role ${c.role === 'authenticated' ? 'authenticated' : 'anon'}`);
         await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(c)]);
         const sql = `select public.${m[1]}(${keys.map((k, i) => `${k} := $${i + 1}`).join(', ')}) as r`;
-        const out = await client.query(sql, keys.map((k) => args[k]));
+        // Like PostgREST: lists of text go in as Postgres arrays, any other list or object as JSON.
+        const val = (v) => (v && typeof v === 'object' && !(Array.isArray(v) && v.every((x) => typeof x === 'string')) ? JSON.stringify(v) : v);
+        const out = await client.query(sql, keys.map((k) => val(args[k])));
         await client.query('commit');
         return send(res, 200, out.rows[0].r);
       } catch (e) {

@@ -26,6 +26,15 @@ window.HOST_LINES = (() => {
     donePerfect: 'Ten from ten! Absolutely unreal!',
     doneDaily: 'That\'s your lot for today. Same time tomorrow, yeah?',
     doneSurvival: 'That\'s the end of the road. Fair play, though!',
+    pubWelcome: 'Good evening, and welcome to Pub Quiz Night! Fifteen questions. Pens at the ready!',
+    pubDone: 'That\'s time, folks! Let\'s see how you got on.',
+    adventWelcome: 'Ho ho ho! Welcome to the advent calendar. Five Christmas questions behind today\'s door!',
+    adventDone: 'Lovely stuff! Come back tomorrow for the next door.',
+    duelWelcome: 'It\'s a duel! Same ten questions, best score wins. Go on!',
+    duelSent: 'Grand. Now send it to a friend and see if they can beat you!',
+    duelWin: 'You won the duel! Bragging rights are all yours!',
+    duelLose: 'Ah, beaten this time. Fancy a rematch?',
+    beatWin: 'You beat your mate\'s score! Go and tell them!',
   };
   // "N in a row!" for odd combos from 3 to 29.
   const WORDS = { 3: 'Three', 5: 'Five', 7: 'Seven', 9: 'Nine', 11: 'Eleven', 13: 'Thirteen', 15: 'Fifteen',

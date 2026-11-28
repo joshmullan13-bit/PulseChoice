@@ -32,7 +32,7 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
 
 (async () => {
   await db.connect();
-  await db.query("delete from daily_runs; delete from players; delete from auth.users;");
+  await db.query("delete from duels; delete from leagues; delete from event_scores; delete from daily_runs; delete from players; delete from auth.users;");
   const A = await newUser(), B = await newUser();
   const day = (await db.query('select _tf_utc_day() d')).rows[0].d;
 
@@ -151,6 +151,72 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   await fails(as(C, 'select daily_open_case($1,$2)', [day, 1]), /No wager/, 'a second case cannot be opened');
   s = await as(C, 'select daily_state($1)', [day]);
   ok(s.status === 'playing' && s.slot === 9 && s.question.time_left > 19, 'the final question is served after the reveal, with a full clock');
+
+  console.log('Names: filter and reports (09_social.sql)');
+  const D = await newUser(), E = await newUser(), F = await newUser();
+  await fails(as(D, 'select set_player_name($1)', ['Sh1t Lord']), /different name/, 'rude names in l33t speak are refused');
+  await fails(as(D, 'select set_player_name($1)', ['F.u.u.c.k']), /different name/, 'spaced-out rude names are refused');
+  ok((await as(D, 'select set_player_name($1)', ['Essex Dave'])).name === 'Essex Dave', 'ordinary names that contain rude letters still work');
+  await as(E, 'select set_player_name($1)', ['Eve']); await as(F, 'select set_player_name($1)', ['Finn']);
+  await fails(as(D, 'select report_name($1)', ['Essex Dave']), /yourself/, 'cannot report yourself');
+  for (const who of [A, B, E]) await as(who, 'select report_name($1)', ['casey']);
+  ok((await as(C, 'select get_me()')).hidden === true, 'three reports hide a name');
+  lb = await as(A, 'select leaderboard($1,$2,$3)', ['all', day, 50]);
+  ok(!lb.rows.some((x) => x.name === 'Casey'), 'a hidden name is left off the leaderboard');
+  await as(C, 'select set_player_name($1)', ['Casey Two']);
+  ok((await as(C, 'select get_me()')).hidden === false, 'changing the name brings the player back');
+
+  console.log('Beat-my-score links');
+  const beat = await as(B, 'select challenge_score($1,$2)', ['alice q', day]);
+  ok(beat.name === 'Alice Q' && beat.finished && beat.score === aliceScore, 'a challenge link shows the friend\'s score today');
+
+  console.log('Friend leagues');
+  await fails(as(await newUser(), 'select league_create($1)', ['Pub Lot']), /leaderboard name/, 'need a name to make a league');
+  const lg = await as(A, 'select league_create($1)', ['The Pub Lot']);
+  ok(/^[A-Z2-9]{6}$/.test(lg.code), `a league gets a 6-letter code (${lg.code})`);
+  ok((await as(B, 'select league_info($1)', [lg.code.toLowerCase()])).member === false, 'anyone with the code can see the league');
+  await as(B, 'select league_join($1)', [lg.code]);
+  await as(B, 'select league_join($1)', [lg.code]);
+  let lt = await as(B, 'select league_table($1,$2)', [lg.code, day]);
+  ok(lt.rows.length === 2 && lt.rows[0].name === 'Alice Q', 'the league table lists its players, best this week first');
+  ok(lt.rows.find((x) => x.name === 'Alice Q').today === aliceScore, "today's score is shown");
+  await fails(as(E, 'select league_table($1,$2)', [lg.code, day]), /not in that league/, 'outsiders cannot see the table');
+  await db.query(`insert into daily_runs(player_id, day, score, correct_count, finished_at, slot) values ($1, $2, 9999, 9, now(), 10)
+                  on conflict do nothing`, [B, (await db.query('select _tf_week_start($1) w', [day])).rows[0].w - 3]);
+  lt = await as(A, 'select league_table($1,$2)', [lg.code, day]);
+  ok(lt.champion && lt.champion.name === 'Bob' && lt.rows.find((x) => x.name === 'Bob').champ, "last week's winner wears the crown");
+  ok((await as(A, 'select my_leagues($1)', [day])).length === 1, 'my leagues lists the league');
+  await as(B, 'select league_leave($1)', [lg.code]);
+  ok((await as(A, 'select league_table($1,$2)', [lg.code, day])).rows.length === 1, 'leaving removes you from the table');
+
+  console.log('1v1 duels');
+  const qs = Array.from({ length: 10 }, (_, k) => 'h' + k);
+  await fails(as(A, 'select duel_create($1,$2)', [qs.slice(0, 3), 1]), /ten questions/, 'a duel needs ten questions');
+  let du = await as(A, 'select duel_create($1,$2)', [qs, 42]);
+  ok(du.you === 1 && du.p2 === null && du.seed === 42, `a duel is created (${du.code})`);
+  du = await as(A, 'select duel_submit($1,$2,$3,$4)', [du.code, 3200, 7, JSON.stringify([true, false])]);
+  ok(du.p1.done && du.p1.score === 3200, 'the challenger\'s score is saved');
+  ok((await as(B, 'select duel_get($1)', [du.code])).p1.name === 'Alice Q', 'the friend sees who challenged them');
+  await as(B, 'select duel_accept($1)', [du.code]);
+  await fails(as(E, 'select duel_accept($1)', [du.code]), /already took/, 'only one friend can take a duel');
+  await fails(as(B, 'select duel_submit($1,$2,$3,$4)', [du.code, 99999, 7, '[]']), /valid result/, 'impossible scores are refused');
+  du = await as(B, 'select duel_submit($1,$2,$3,$4)', [du.code, 4100, 8, '[]']);
+  ok(du.you === 2 && du.p2.score === 4100 && du.p1.score === 3200, 'both scores are shown after the friend plays');
+  du = await as(B, 'select duel_submit($1,$2,$3,$4)', [du.code, 9000, 10, '[]']);
+  ok(du.p2.score === 4100, 'a duel cannot be replayed');
+  ok((await as(A, 'select my_duels()')).length === 1, 'my duels lists it for both players');
+
+  console.log('Events: advent quiz and pub quiz');
+  await fails(as(A, 'select event_submit($1,$2,$3)', ['advent-2020-1', 100, 1]), /closed/, 'past advent doors are closed');
+  await fails(as(A, 'select event_submit($1,$2,$3)', ['pub-2026-11-27', 100, 1]), /closed/, 'a pub quiz is closed outside its night');
+  await fails(as(A, 'select event_submit($1,$2,$3)', ['anything', 100, 1]), /closed/, 'unknown events are refused');
+  await db.query(`insert into event_scores(event, player_id, score, correct) values ('advent-2026-1', $1, 900, 4), ('advent-2026-2', $1, 800, 5),
+                  ('advent-2026-1', $2, 1200, 5)`, [A, B]);
+  const eb = await as(A, 'select event_board($1,$2)', ['advent-2026-*', 10]);
+  ok(eb.rows[0].name === 'Alice Q' && eb.rows[0].value === 1700 && eb.rows[0].games === 2, 'the advent board adds up every door');
+  ok((await as(A, 'select event_board($1,$2)', ['advent-2026-1', 10])).rows[0].name === 'Bob', 'one door has its own board');
+  const open = (await db.query(`select _tf_event_open('advent-2026-1') a, _tf_event_open('advent-2026-24') b`)).rows[0];
+  ok(open.a === (new Date() >= new Date('2026-12-01') && new Date() < new Date('2027-01-01')) && open.b === false, 'advent doors open on their day');
 
   console.log(`\n${passed} checks passed`);
   await db.end();
