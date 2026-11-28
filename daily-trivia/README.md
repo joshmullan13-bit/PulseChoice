@@ -11,6 +11,10 @@ To put it live at tenfoldonline.com, follow **[GO-LIVE.md](GO-LIVE.md)**.
   Online, the server shuffles the cases and opens yours (`supabase/08_cases.sql`).
 - **The card table** (3D): you walk on and sit down, the host holds the question up on a whiteboard, four answer cards are
   dealt to you, and you pick one up to look at it before locking it in. Without WebGL the same game shows as normal buttons.
+- **The daily ten, season 2** (`public/twists.js`, `supabase/11_daily.sql`): from day #3, questions 3, 6 and 9 are twist
+  rounds (emoji riddles, odd one out, which came first, closest guess, who said it), one question a day is the golden
+  question (triple points), and after each answer players see how many others got it right. After editing
+  `public/twists.js`, run `node tools/export_twists_sql.js` and run the new `supabase/11_daily.sql`.
 - **Free plan = the daily ten.** Everything else needs Unlimited (£3.99/month), including the modes below.
 - **Unlimited modes**: Quick Ten, Survival, Pick a topic, **Type It** (no options; typos forgiven), **Rare Answers** (five open
   questions a day; rarer right answers score more, counted across all players by `supabase/10_modes.sql`), **List Rush**

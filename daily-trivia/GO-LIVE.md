@@ -14,7 +14,7 @@ wherever `tenfoldonline.com` appears: `public/index.html`, `public/robots.txt`, 
    automatically, with no email or password.
 3. **SQL Editor → New query**: paste and run each file in `supabase/`, in order:
    `01_schema.sql`, then `02_…`, `03_…`, `04_…`, `05_…` (these load two years of daily questions).
-   Then `06_accounts.sql`, `07_answer_stats.sql`, `08_cases.sql`, `09_social.sql` (duels, leagues, events, name reports) and `10_modes.sql` (Rare Answers).
+   Then `06_accounts.sql`, `07_answer_stats.sql`, `08_cases.sql`, `09_social.sql` (duels, leagues, events, name reports) `10_modes.sql` (Rare Answers) and `11_daily.sql` (twist rounds, golden question, live answer stats).
 4. **Project Settings → API**: copy the **Project URL** and the **anon public** key into `public/config.js`:
    ```js
    supabaseUrl: 'https://abcdefghijkl.supabase.co',

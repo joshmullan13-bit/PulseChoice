@@ -35,6 +35,10 @@ window.HOST_LINES = (() => {
     duelWin: 'You won the duel! Bragging rights are all yours!',
     duelLose: 'Ah, beaten this time. Fancy a rematch?',
     beatWin: 'You beat your mate\'s score! Go and tell them!',
+    golden: 'Golden question! This one\'s worth triple. No pressure!',
+    actMain: 'Right, that\'s the warm-up done. Now for the main event!',
+    actFinish: 'Here comes the big finish. Three to go!',
+    bigBrain: 'Big brain! Hardly anyone got that one!',
   };
   // "N in a row!" for odd combos from 3 to 29.
   const WORDS = { 3: 'Three', 5: 'Five', 7: 'Seven', 9: 'Nine', 11: 'Eleven', 13: 'Thirteen', 15: 'Fifteen',

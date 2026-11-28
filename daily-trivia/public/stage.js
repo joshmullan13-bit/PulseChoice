@@ -347,8 +347,9 @@ function start() {
   function drawBoard(info, mark) {
     boardInfo = info;
     const g = boardCanvas.getContext('2d'), W = boardCanvas.width, H = boardCanvas.height;
-    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#fbfaf6'); bg.addColorStop(1, '#eeebe3');
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, info.golden ? '#fff6dc' : '#fbfaf6'); bg.addColorStop(1, info.golden ? '#f3dc9b' : '#eeebe3');
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    if (info.golden) { g.strokeStyle = '#c9962e'; g.lineWidth = 16; g.strokeRect(8, 8, W - 16, H - 16); }
     // Faint smudges of old marker, like a real whiteboard.
     g.globalAlpha = 0.05; g.fillStyle = '#4b5bd6';
     for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(120 + i * 160, 560 - (i % 3) * 30, 90, 16, 0.1, 0, Math.PI * 2); g.fill(); }
@@ -429,13 +430,13 @@ function start() {
     return { g, c, tex, frontMat, glowMat, text: '', slot: new THREE.Vector3(), slotRot: new THREE.Euler(), removed: false };
   });
   const CARD_FONT = (s) => `600 ${s}px Fraunces, Georgia, "Times New Roman", serif`;
-  function drawCard(card, i, text) {
+  function drawCard(card, i, text, gold) {
     const g = card.c.getContext('2d'), W = 512, H = 712;
     g.clearRect(0, 0, W, H);
     const r = 40;
-    g.fillStyle = '#f7f2e6';
+    g.fillStyle = gold ? '#fbefc8' : '#f7f2e6';
     g.beginPath(); if (g.roundRect) g.roundRect(0, 0, W, H, r); else g.rect(0, 0, W, H); g.fill();
-    g.strokeStyle = '#c9a24d'; g.lineWidth = 5;
+    g.strokeStyle = gold ? '#b8841f' : '#c9a24d'; g.lineWidth = gold ? 12 : 5;
     g.beginPath(); if (g.roundRect) g.roundRect(22, 22, W - 44, H - 44, 26); else g.rect(22, 22, W - 44, H - 44); g.stroke();
     g.fillStyle = '#a8812c'; g.font = '700 74px Fraunces, Georgia, serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.fillText(LETTERS[i], 52, 118);
@@ -814,7 +815,7 @@ function start() {
       const hostHand = new THREE.Vector3(0.35, 1.05, -1.0);
       const dealStart = walking ? 1500 : 0;
       cards.forEach((c, i) => {
-        drawCard(c, i, info.options[i] || '');
+        drawCard(c, i, info.options[i] || '', info.golden);
         c.removed = false; c.frontMat.opacity = 1; c.glowMat.opacity = 0;
         c.g.visible = true;
         c.g.position.copy(hostHand);
@@ -837,6 +838,8 @@ function start() {
     },
     onCard(fn) { cardHandler = fn; },
     get walking() { return walking; },
+    // Fly in from high above the studio (opening titles).
+    swoop() { if (seated) return; camPos.set(camBase.pos.x + 1.5, camBase.pos.y + 3.2, camBase.pos.z + 7); camLook.copy(camBase.look); },
     // Where card i is on screen (used by tests and the tutorial).
     cardScreen(i) { const v = cards[i].g.getWorldPosition(new THREE.Vector3()).project(camera); return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight }; },
     removeCard(k, instant) {

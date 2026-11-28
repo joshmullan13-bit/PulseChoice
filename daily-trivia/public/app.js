@@ -168,9 +168,14 @@
       usedLifeline: false, cur: null, wager: null, wagerFrac: null, lives: mode === 'survival' ? LIVES : null,
     }, extra || {});
   }
-  if (!state.run || state.run.day !== today || !state.run.ids) {
-    state.run = Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro' });
+  // Twist rounds (emoji riddles, odd one out...) replace three of the daily ten's questions (twists.js).
+  const TW = window.TF_TWISTS || { twistFor: () => null, goldenSlot: () => -1 };
+  function dailyTwists(day) {
+    const qs = Array.from({ length: QN }, (_, k) => TW.twistFor(day, k));
+    return qs.some(Boolean) ? qs : null;
   }
+  const dailyRun = () => Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro', qs: dailyTwists(today) });
+  if (!state.run || state.run.day !== today || !state.run.ids) state.run = dailyRun();
   // Unlimited: an owner/subscriber code, or a 24-hour free day won at the Survival table.
   const isPremium = () => !!state.premium && (!state.premium.until || state.premium.until > Date.now());
   const FREE_DAY_TARGET = 30;
@@ -460,6 +465,7 @@
   window.addEventListener('stage-ready', () => {
     document.body.classList.add('stage-on');
     stage('season', isXmas() ? 'xmas' : null);
+    if (cineShown) stage('swoop');
     stage('onPick', (i) => pickCase(i));
     stage('onCard', (i) => onCardTap(i));
     syncStage();
@@ -576,7 +582,7 @@
       // A saved round that can't be shown must never leave the player stuck: drop it and go home.
       if (window.console) console.error(e);
       if (run !== state.run) state.extra = null;
-      else if (run.status === 'playing' && !run.online) state.run = Object.assign(newRun('daily', run.ids), { status: 'intro' });
+      else if (run.status === 'playing' && !run.online) state.run = dailyRun();
       run = state.run;
       view = 'run';
       save();
@@ -586,7 +592,7 @@
   }
   function renderView() {
     // A round played from the local question bank can't be drawn until the bank has downloaded.
-    if (view === 'run' && run.status !== 'intro' && !run.online && !run.qs && !BANK) {
+    if (view === 'run' && run.status !== 'intro' && !run.online && !BANK && (!run.qs || run.ids.some((_, k) => !run.qs[k]))) {
       screen.innerHTML = '<div class="splash" aria-label="Loading"><div class="splash-logo">TenFold<span>.</span></div><div class="splash-bar"><i></i></div></div>';
       loadBank().then(render).catch(() => toast("Couldn't load the questions. Check your connection.", 3000));
       return;
@@ -617,39 +623,75 @@
     screen.scrollTop = 0;
   }
 
+  // ---- Home: today's ten as a ticket, your week, and the rail of every other game.
+  const GAME_TAG = {
+    quick: 'Ten more, any time', survival: 'Three lives. How far?', category: 'Your best subject', typeit: 'No options. Just you.',
+    rare: 'Rare answers score big', rush: '60 seconds. Name them all', word: "Today's five-letter clue", duels: 'Beat a mate head to head',
+    leagues: 'Weekly table, one crown', pub: 'Live every Friday', advent: '24 doors of Christmas',
+  };
+  function gamesRailHTML(home) {
+    const lockIco = isPremium() ? '' : `<em class="g-lock">${icon('lock')}</em>`;
+    return `<div class="rail-head"><b>The ten is just the start</b><button class="link-btn rail-all" ${home ? 'id="btn-hub"' : ''}>${HUB_MODES.length} more games ${icon('infinity')}</button></div>
+      <div class="games-rail" id="games-rail">${HUB_MODES.map(([id, ico, name]) => `
+        <button class="game-tile g-${id}" data-game="${id}"><i>${icon(ico)}</i><b>${name}</b><span>${GAME_TAG[id] || ''}</span>${lockIco}</button>`).join('')}</div>`;
+  }
+  function bindGamesRail() {
+    const r = $('games-rail');
+    if (!r) return;
+    const all = screen.querySelector('.rail-all');
+    if (all) all.addEventListener('click', () => go('hub'));
+    r.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-game]');
+      if (!b) return;
+      const m = b.dataset.game, name = (HUB_MODES.find((x) => x[0] === m) || [])[2];
+      if (!needPremium(name)) return;
+      if (m === 'category') return go('cats');
+      if (m === 'quick' || m === 'survival' || m === 'typeit') return startExtra(m);
+      go(m);
+    });
+  }
+  // The last seven days: which ones you played.
+  function weekHTML() {
+    const played = new Set(state.stats.history.map((h) => h.day));
+    return `<div class="week-dots">${Array.from({ length: 7 }, (_, k) => {
+      const d = today - 6 + k, date = new Date(EPOCH + d * 864e5);
+      const cls = played.has(d) ? 'on' : d === today ? 'now' : '';
+      return `<i class="${cls}"><b>${'SMTWTFS'[date.getUTCDay()]}</b></i>`;
+    }).join('')}</div>`;
+  }
   function renderIntro() {
     Music.energy(0.35);
     stage('mood', 'lobby'); stage('lives', null); stage('hideCases');
     setTimeout(hostGreet, 600);
     const st = state.stats;
-    const cats = [...new Set(IDX.dcats[today % IDX.dcats.length].map((c) => IDX.cats[c]))];
-    const avg = st.played ? st.total / st.played : 0;
-    const target = st.played
-      ? `<div><b>${fmt(st.best)}</b></div><span>Your best score. Your average is ${fmt(avg)}. Can you beat it today?</span>`
-      : `<div><b>New</b></div><span>Your first run sets the score to beat.</span>`;
-    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
     const beat = beatToday();
+    const twists = (run.qs || []).filter(Boolean).map((r) => r[0]);
+    const golden = TW.goldenSlot(today) >= 0;
     screen.innerHTML = `
-      <section class="intro">
+      <section class="home">
         ${beat ? `<div class="beat-banner" id="beat-banner">${beatBannerHTML(beat)}</div>` : ''}
         ${streakRiskHTML()}
-        <div class="eyebrow">${esc(date)}</div>
-        <h2 class="hero">Ten questions.<br><em>One shot.</em></h2>
-        <p class="lede">Answer fast for bonus points, chain right answers into combos, then bet your score on the final question.</p>
-        <div class="chips">${cats.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>
-        <div class="target">${target}</div>
-        ${ONLINE ? '<div class="live" id="live-count" hidden></div>' : ''}
-        <button class="go" id="btn-start">Play today's ten</button>
-        <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-hub">${icon('infinity')} Unlimited${isPremium() ? '' : ` ${icon('lock', 'dim')}`}</button></div>
-        <p class="fine">${ONLINE && !run.offline ? 'Everyone plays the same ten. Your score goes on today\'s leaderboard. ' : ''}20 seconds a question. The clock keeps running if you leave.</p>
-        ${featuresHTML()}
+        <div class="ticket">
+          <div class="ticket-top"><span>Daily ten · #${today + 1}</span><span>${esc(date)}</span></div>
+          <h2 class="hero">Ten questions.<br><em>One shot.</em></h2>
+          <div class="ticket-stats">
+            <div><b>${st.cur}</b><span>day streak</span></div>
+            <div><b>${st.best ? fmt(st.best) : '—'}</b><span>your best</span></div>
+            <div><b id="live-n">${ONLINE ? '…' : '—'}</b><span>played today</span></div>
+          </div>
+          ${twists.length || golden ? `<div class="ticket-extras">${twists.map((t) => `<span>${esc(t)}</span>`).join('')}${golden ? '<span class="gold">★ Golden question ×3</span>' : ''}</div>` : ''}
+          <button class="go play-btn" id="btn-start"><b>Play today's ten</b><small>Same ten for everyone · 20 seconds a question</small></button>
+          ${weekHTML()}
+        </div>
+        ${gamesRailHTML(true)}
         ${missionsHTML()}
-        <button class="link-btn" id="btn-remind">${icon('calendar')} Daily reminder: add it to your calendar</button>
+        <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-remind">${icon('calendar')} Daily reminder</button></div>
       </section>`;
-    bindFeatures();
+    bindGamesRail();
     $('btn-start').addEventListener('click', startDaily);
+    $('btn-remind').addEventListener('click', () => downloadIcs('daily'));
     if (ONLINE) loadLiveCount();
-    $('btn-hub').addEventListener('click', () => go('hub'));
     $('btn-board').addEventListener('click', () => go('board'));
   }
 
@@ -667,16 +709,50 @@
   }
   function comboText() { return run.combo >= 2 ? `🔥 ×${comboMult(run.combo + 1)}` : run.combo === 1 ? 'Combo ×1.2 next' : 'No combo'; }
   const isFinal = (r) => r.mode !== 'survival' && r.i === r.ids.length - 1;
+  // The golden question: one of the daily ten each day scores triple.
+  const isGolden = (r) => r.mode === 'daily' && (r.online ? !!(r.serverQ && r.serverQ.golden) : TW.goldenSlot(r.day) === r.i);
+
+  // A big game-show caption that sweeps across the screen ("The main event", "Golden question").
+  function actBanner(title, sub) {
+    const el = document.createElement('div');
+    el.className = 'act-banner';
+    el.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+    document.body.appendChild(el);
+    sfx('wager');
+    setTimeout(() => el.remove(), 2100);
+  }
+  // After an online answer: how many players got it right ("Big brain!" when hardly anyone did).
+  async function showSlotPct(slot, ok) {
+    try {
+      const d = await call('daily_slot_pct', { p_day: today, p_slot: slot });
+      if (!d || d.players < 3) return;
+      const el = document.createElement('div');
+      el.className = `pct-pill ${ok && d.pct <= 25 ? 'brain' : ok ? 'ok' : 'no'}`;
+      el.textContent = ok && d.pct <= 25 ? `Big brain! Only ${d.pct}% got this right` : `${d.pct}% of players got this right`;
+      document.body.appendChild(el);
+      if (ok && d.pct <= 25) hostSay('bigBrain');
+      setTimeout(() => el.remove(), 2200);
+    } catch { /* optional */ }
+  }
 
   function renderQuestion() {
     stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
     stage('lives', run.mode === 'survival' ? run.lives : null);
     if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay({ survival: 'firstSurvival', pub: 'pubWelcome', advent: 'adventWelcome', duel: 'duelWelcome' }[run.mode] || 'firstDaily'); }
-    if (run.i === 0) Voice.preload(['hot1', 'hot2', 'hot3', 'miss1', 'miss2', 'miss3', 'miss4', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
+    if (run.i === 0) Voice.preload(['golden', 'actMain', 'actFinish', 'bigBrain', 'hot1', 'hot2', 'hot3', 'miss1', 'miss2', 'miss3', 'miss4', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
     Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
     const nextMult = comboMult(run.combo + 1);
-    const maxPts = Math.round(TIER_PTS[q.tier] * 1.5 * nextMult * (c.doubled ? 2 : 1));
+    const golden = isGolden(run);
+    const maxPts = Math.round(TIER_PTS[q.tier] * 1.5 * nextMult * (c.doubled ? 2 : 1) * (golden ? 3 : 1));
+    if (!c.announced) {
+      c.announced = true;
+      if (golden) { actBanner('Golden question', 'Triple points'); hostSay('golden'); }
+      else if (run.mode === 'daily' && run.i === 3) { actBanner('The main event', 'Questions 4 to 7'); hostSay('actMain'); }
+      else if (run.mode === 'daily' && run.i === 7) { actBanner('The big finish', 'Three to go'); hostSay('actFinish'); }
+      else if (run.mode === 'daily' && TW.twistFor(run.day, run.i) && !run.online) actBanner(q.cat, 'Twist round');
+      else if (run.mode === 'daily' && run.online && run.serverQ && /Emoji|Odd One|Came First|Closest|Who Said/.test(run.serverQ.category)) actBanner(q.cat, 'Twist round');
+    }
     const L = run.life;
     const m = q.text.match(FLAG_RE);
     const flag = m ? m[1] : '';
@@ -696,6 +772,7 @@
           <span class="cat">${esc(q.cat)}</span>
           <span class="tier t${q.tier}">${TIER_NAME[q.tier]}</span>
           ${c.doubled ? '<span class="badge">×2</span>' : ''}
+          ${golden ? '<span class="badge gold">★ Golden ×3</span>' : ''}
           ${isFinal(run) && run.wager ? `<span class="badge">Wager ${fmt(run.wager)}</span>` : ''}
           <span class="worth">${counter} · up to ${fmt(maxPts)}</span>
         </div>
@@ -728,7 +805,7 @@
       const key = `${run.mode}:${run.day}:${run.i}:${q.text}`;
       if (dealtKey !== key) {
         dealtKey = key; pendingCard = -1;
-        stage('question', { text, flag, meta: `${q.cat} · ${TIER_NAME[q.tier]}`, counter: isFinal(run) && run.wager ? `Wager ${fmt(run.wager)}` : counter, options: q.options, removed: c.removed });
+        stage('question', { text, flag, golden, meta: golden ? `★ GOLDEN QUESTION · triple points` : `${q.cat} · ${TIER_NAME[q.tier]}`, counter: isFinal(run) && run.wager ? `Wager ${fmt(run.wager)}` : counter, options: q.options, removed: c.removed });
       }
       c.removed.forEach((k) => stage('removeCard', k));
       if (pendingCard >= 0 && c.removed.includes(pendingCard)) pendingCard = -1;
@@ -891,6 +968,7 @@
       run.bestCombo = Math.max(run.bestCombo, run.combo);
       pts = Math.round(TIER_PTS[q.tier] * (1 + 0.5 * (left / timeFor(run))) * comboMult(run.combo) * (run.mode === 'typeit' ? 1.5 : 1));
       if (c.doubled) pts *= 2;
+      if (isGolden(run)) pts *= 3;
     } else {
       run.combo = 0;
       if (c.doubled) pts = -TIER_PTS[q.tier];
@@ -923,6 +1001,7 @@
       if (finished) finishRun();
       save();
       reveal(result.correct, k, result.ok, before, finished);
+      showSlotPct(slot, result.ok);
     }).catch(onlineError);
   }
 
@@ -1140,11 +1219,15 @@
   function rankFor(score) { let name = RANKS[0][1]; for (const [min, n] of RANKS) if (score >= min) name = n; return name; }
 
   function renderDone(fresh) {
+    document.body.classList.remove('cards-on');
+    stage('seat', false);
+    dealtKey = null;
     Music.energy(0.7);
     stage('mood', 'done'); stage('lives', null); stage('hideCases');
     const st = state.stats, r = run, daily = r.mode === 'daily', survival = r.mode === 'survival';
     const correct = r.answers.filter((a) => a.ok).length;
     const special = FREE_MODES.includes(r.mode);
+    const ringPct = Math.round(Math.min(1, survival ? correct / FREE_DAY_TARGET : correct / Math.max(1, r.ids.length)) * 100);
     if (fresh && !special) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect' : 'doneDaily');
     if (fresh && r.mode === 'advent') hostSay('adventDone');
     if (fresh && r.mode === 'pub') hostSay('pubDone');
@@ -1176,12 +1259,17 @@
            <div class="two"><button class="ghost" id="btn-hub">${special ? 'Home' : 'More modes'}</button><button class="ghost" id="btn-today">Back to today</button></div></div>`;
     screen.innerHTML = `
       <section class="done">
-        ${pipsHTML()}
-        <div class="eyebrow">${title}</div>
-        <div class="rank">${rank}</div>
-        <div class="final-score" id="final-score">${fresh ? 0 : fmt(r.score)}</div>
-        <div class="pts-label">points</div>
-        ${r.newBest ? '<div class="badge-best">🏆 New personal best</div>' : ''}
+        <div class="result-hero">
+          <div class="eyebrow">${title}</div>
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e3a33b"/></linearGradient></defs>
+              <circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52" pathLength="100" style="stroke-dashoffset:${fresh ? 100 : 100 - ringPct}"/></svg>
+            <div class="ring-in"><div class="final-score" id="final-score">${fresh ? 0 : fmt(r.score)}</div><div class="pts-label">points</div></div>
+          </div>
+          <div class="rank">${rank}</div>
+          ${r.newBest ? `<div class="badge-best">${icon('trophy')} New personal best</div>` : ''}
+        </div>
+        <div class="answer-tiles ${fresh ? 'fresh' : ''}">${r.answers.slice(0, 30).map((a, k) => `<i class="${a.ok ? (a.left >= timeFor(r) / 2 ? 'fast' : 'ok') : a.k === -1 ? 'time' : 'no'}${daily && TW.goldenSlot(r.day) === k ? ' gold' : ''}" style="animation-delay:${fresh ? 500 + k * 110 : 0}ms">${a.ok ? (a.left >= timeFor(r) / 2 ? icon('bolt') : icon('check')) : '×'}</i>`).join('')}</div>
         ${badges.length ? `<div class="new-badges"><span class="nb-label">${badges.length === 1 ? 'New badge' : `${badges.length} new badges`}</span>${badges.map((b) => `<span class="nb" title="${esc(b[3])}">${b[1]} ${esc(b[2])}</span>`).join('')}</div>` : ''}
         <div class="summary">
           <div><b>${survival ? correct : `${correct}/${r.ids.length}`}</b><span>Correct</span></div>
@@ -1193,13 +1281,12 @@
           : `<span class="fine">${ONLINE ? 'This round was played offline, so it isn\'t on the leaderboard.' : 'Online rankings arrive when TenFold goes live on the web.'}</span>`}</div>` : ''}
         ${special || (daily && beatToday()) ? '<div class="special-card" id="special-card"></div>' : ''}
         ${daily ? '' : keepPlaying}
-        <div class="next-row">
-          <div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>
-          <button class="share-btn" id="btn-share">Share score</button>
-        </div>
-        ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge your friends to beat it</button>` : ''}
+        <div class="share-row"><button class="share-btn" id="btn-share">${icon('share')} Share score</button>
+          ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge friends</button>` : ''}</div>
+        <div class="next-row"><div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div></div>
         ${daily ? keepPlaying : ''}
-        ${daily ? featuresHTML() + missionsHTML() : ''}
+        ${gamesRailHTML()}
+        ${daily ? missionsHTML() : ''}
         <details class="review">
           <summary>Review ${daily ? "today's answers" : 'this round'}</summary>
           <ol>${r.answers.map((a, idx) => {
@@ -1215,7 +1302,8 @@
     if ($('btn-challenge')) $('btn-challenge').addEventListener('click', () => shareResult(r, true));
     $('btn-hub').addEventListener('click', () => go(special ? 'run' : 'hub', special ? state.run : undefined));
     if ($('special-card')) renderSpecialCard(r, fresh);
-    bindFeatures();
+    bindGamesRail();
+    if (fresh) requestAnimationFrame(() => setTimeout(() => { const f = $('ring-fg'); if (f) f.style.strokeDashoffset = 100 - ringPct; }, 120));
     if (!daily) {
       $('btn-again').addEventListener('click', () => (r.mode === 'duel' ? newDuel() : r.mode === 'advent' ? go('advent')
         : r.mode === 'pub' ? go('pub') : startExtra(r.mode, r.cat)));
@@ -1555,6 +1643,7 @@
     try {
       await initOnline();
       const n = await call('daily_player_count', { p_day: today });
+      if ($('live-n')) $('live-n').textContent = fmt(n || 0);
       const el = $('live-count');
       if (!el || !n) return;
       el.innerHTML = `<i></i>${fmt(n)} ${n === 1 ? 'player has' : 'players have'} played today`;
@@ -2732,6 +2821,22 @@
   };
 
   // ---------- Boot ----------
+  // Opening titles, once per visit: the logo builds itself, then the camera swoops into the studio.
+  let cineShown = false;
+  (function openingTitles() {
+    let seen = false;
+    try { seen = !!sessionStorage.getItem('tf:cine'); sessionStorage.setItem('tf:cine', '1'); } catch { /* ignore */ }
+    if (seen || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    cineShown = true;
+    const el = document.createElement('div');
+    el.className = 'cine';
+    el.innerHTML = `<div class="cine-glow"></div><div class="cine-logo">${'TenFold'.split('').map((ch, i) => `<span style="animation-delay:${120 + i * 70}ms">${ch}</span>`).join('')}<span class="dot" style="animation-delay:700ms">.</span></div>
+      <div class="cine-line"></div><div class="cine-tag">The daily game show</div>`;
+    document.body.appendChild(el);
+    const close = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
+    el.addEventListener('click', close);
+    setTimeout(close, 2300);
+  })();
   applySettings();
   renderPremium();
   renderReports();
