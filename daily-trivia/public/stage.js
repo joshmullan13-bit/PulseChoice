@@ -70,7 +70,7 @@ function start() {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), panelMat);
     p.position.set(Math.sin(a) * 6.5, 2.2, -Math.cos(a) * 6.5 - 0.5);
     p.lookAt(0, 2.2, 0);
-    // (the studio's light panels are retired: the game is played in the room now)
+    scene.add(p);
   }
 
   // ---------------------------------------------------------------- Table
@@ -706,100 +706,90 @@ function start() {
   });
   let tension = 0, tensionWant = 0, flashBeams = 0, jolt = 0;
 
-  // ---------------------------------------------------------------- The room
-  // The game is played in a room: a rough stone wall with a big TV (showing the show's graphics) above a
-  // long white sideboard, a dining chair, and a polished parquet floor. The furniture comes from the room
-  // model (models/room.obj); the wall, the floor and the TV are made here so they can be textured.
-  beams.forEach((b) => { b.beam.visible = false; });
-  glow.visible = false; // the studio's amber glow light isn't part of the room
-  scene.children.filter((o) => o.isMesh && o.material === fixtureMat).forEach((o) => { o.visible = false; });
-  sweepL.visible = sweepR.visible = false;
-  floorRing.visible = false;
-  wallFrame.visible = false;
-  const ROOM_Z = -3.6;
-  const rnd = (() => { let x = 1234567; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
-  function stoneTexture() {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
-    const g = c.getContext('2d');
-    g.fillStyle = '#1b1814'; g.fillRect(0, 0, 1024, 512);
-    for (let y = 0; y < 512;) {
-      const h = 14 + rnd() * 22;
-      for (let x = -rnd() * 120; x < 1024;) {
-        const w = 50 + rnd() * 210, tone = 70 + rnd() * 60, warm = rnd() * 14;
-        g.fillStyle = `rgb(${tone + warm},${tone + warm * 0.6},${tone - 6})`;
-        g.beginPath();
-        const j = () => (rnd() - 0.5) * 3;
-        g.moveTo(x + 2 + j(), y + 2 + j()); g.lineTo(x + w - 2 + j(), y + 2 + j()); g.lineTo(x + w - 3 + j(), y + h - 2 + j()); g.lineTo(x + 3 + j(), y + h - 2 + j());
-        g.closePath(); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x + 3, y + 2, w - 6, 2); // the lit top edge of each slab
-        x += w + 2 + rnd() * 3;
-      }
-      y += h + 2 + rnd() * 2;
-    }
-    const img = g.getImageData(0, 0, 1024, 512), d = img.data;
-    for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 34; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-    g.putImageData(img, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); t.anisotropy = 8;
-    return t;
-  }
-  function parquetTexture() {
-    const c = document.createElement('canvas'); c.width = c.height = 1024;
-    const g = c.getContext('2d');
-    for (let col = 0; col < 16; col++) {
-      for (let y = -rnd() * 300; y < 1024;) {
-        const len = 220 + rnd() * 260, r = 70 + rnd() * 40;
-        g.fillStyle = `rgb(${r},${r * 0.42},${r * 0.28})`;
-        g.fillRect(col * 64 + 1, y + 1, 62, len - 2);
-        g.strokeStyle = 'rgba(20,6,2,0.35)'; g.lineWidth = 1;
-        for (let k = 0; k < 6; k++) { const gx = col * 64 + 6 + rnd() * 52; g.beginPath(); g.moveTo(gx, y + 4); g.bezierCurveTo(gx + 4, y + len / 3, gx - 4, y + len * 0.66, gx + 1, y + len - 4); g.stroke(); }
-        y += len;
-      }
-    }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.anisotropy = 8;
-    return t;
-  }
-  const stone = stoneTexture();
-  const roomWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.4),
-    new THREE.MeshStandardMaterial({ map: stone, bumpMap: stone, bumpScale: 3, roughness: 0.92, metalness: 0, color: 0x8a7d70 }));
-  roomWall.position.set(0, 1.7, ROOM_Z);
-  scene.add(roomWall);
-  floor.material = new THREE.MeshStandardMaterial({ map: parquetTexture(), roughness: 0.32, metalness: 0.05 });
-  // The TV: the show's video-wall graphics, letterboxed on a big black screen.
-  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.38, 0.06), new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.25, metalness: 0.4 }));
-  tvBody.position.set(0, 1.95, ROOM_Z + 0.04);
-  scene.add(tvBody);
+  // ---------------------------------------------------------------- The TenFold stage
+  // A tiered round stage with gold trim and glowing edges under the host and your table, a big
+  // TenFold video wall behind the host, light towers either side with chasing lights, a lighting truss
+  // overhead, and a runway with edge lights leading up to the stage.
+  glow.visible = false; // the warm lamp and the stage lights do this job now
+  const STAGE_GOLD = new THREE.Color(0xe8b24a);
+  const ledMat = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
+  // The floor: polished black, so the lights reflect in it.
+  floor.material = new THREE.MeshStandardMaterial({ map: floorTex, color: 0x9a9aa6, roughness: 0.22, metalness: 0.55 });
+  // The tiered stage.
+  const stageGroup = new THREE.Group();
+  const tierMat = new THREE.MeshStandardMaterial({ color: 0x15161d, roughness: 0.35, metalness: 0.6 });
+  const tierLed = ledMat(0xffc46a, 1.6);
+  [[3.6, 0], [3.05, 0.1], [2.5, 0.2]].forEach(([r, y]) => {
+    const tier = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.1, 96), tierMat);
+    tier.position.y = y + 0.05; tier.receiveShadow = true;
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 6, 160), tierLed);
+    trim.rotation.x = Math.PI / 2; trim.position.y = y + 0.1;
+    stageGroup.add(tier, trim);
+  });
+  scene.add(stageGroup);
+  // The video wall: big, framed, behind the host.
   wallScreen.geometry.dispose();
-  wallScreen.geometry = new THREE.PlaneGeometry(2.34, 0.878);
-  wallScreen.position.set(0, 1.95, ROOM_Z + 0.075);
-  // Warm light spilling from behind the TV onto the stone, as in the room's render.
-  const halo = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const g = c.getContext('2d'), rg = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-    rg.addColorStop(0, 'rgba(255,214,150,0.55)'); rg.addColorStop(0.5, 'rgba(255,190,120,0.18)'); rg.addColorStop(1, 'rgba(255,180,110,0)');
-    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
-    return new THREE.CanvasTexture(c);
-  })();
-  const tvGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.8), new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  tvGlow.position.set(0, 2.0, ROOM_Z + 0.01);
-  scene.add(tvGlow);
-  const tvLight = new THREE.PointLight(0xffd2a0, 2.2, 4.5, 1.6);
-  tvLight.position.set(0, 2.1, ROOM_Z + 0.35);
-  scene.add(tvLight);
-  // The furniture from the room model: sideboard, soundbar and chair.
-  import(THREE_URL.replace('build/three.module.min.js', 'examples/jsm/') + 'loaders/OBJLoader.js').then(({ OBJLoader }) => {
-    new OBJLoader().load('models/room.obj', (obj) => {
-      const mats = {
-        table1: new THREE.MeshStandardMaterial({ color: 0xebe7de, roughness: 0.38, metalness: 0.02, side: THREE.DoubleSide }),
-        speaker1: new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.45, metalness: 0.3 }),
-        Ikea_Dining_Chair1: new THREE.MeshStandardMaterial({ color: 0x3a2216, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide }),
-      };
-      obj.traverse((m) => { if (m.isMesh) { m.material = mats[m.name] || mats.table1; m.castShadow = m.receiveShadow = true; } });
-      obj.scale.setScalar(0.0254); // the model is in inches
-      obj.rotation.y = Math.PI;    // it faces the other way
-      obj.position.set(2.68, 0, ROOM_Z);
-      scene.add(obj);
+  wallScreen.geometry = new THREE.PlaneGeometry(6.2, 2.33);
+  wallScreen.position.set(0, 2.75, -4.2);
+  wallFrame.visible = true;
+  wallFrame.geometry.dispose();
+  wallFrame.geometry = new THREE.BoxGeometry(6.4, 2.5, 0.1);
+  wallFrame.position.set(0, 2.75, -4.27);
+  const wallTrim = new THREE.Mesh(new THREE.BoxGeometry(6.44, 0.03, 0.12), ledMat(0xffc46a, 1.8));
+  wallTrim.position.set(0, 1.49, -4.22);
+  scene.add(wallTrim);
+  // Light towers either side, with panels that chase upwards.
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0x101117, roughness: 0.4, metalness: 0.7 });
+  const towerPanels = [];
+  [-1, 1].forEach((side) => {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.9, 0.5), towerMat);
+    tower.position.set(side * 3.9, 1.95, -3.7);
+    tower.rotation.y = -side * 0.35;
+    scene.add(tower);
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.MeshBasicMaterial({ color: STAGE_GOLD.clone(), toneMapped: false });
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.3), m);
+      panel.position.set(0, -1.6 + i * 0.4, 0.256);
+      tower.add(panel);
+      towerPanels.push({ m, i, side });
+    }
+  });
+  // The lighting truss overhead, with the moving lights hanging from it.
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: 0.5, metalness: 0.8 });
+  const truss = new THREE.Group();
+  [-0.18, 0.18].forEach((dz) => [-0.18, 0.18].forEach((dy) => {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 8.6, 6), trussMat);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, dy, dz);
+    truss.add(bar);
+  }));
+  truss.position.set(0, 6.05, -2.4);
+  scene.add(truss);
+  // The runway up to the stage, with edge lights.
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 7), new THREE.MeshStandardMaterial({ color: 0x4a0f1a, roughness: 0.75, metalness: 0.05 }));
+  runway.rotation.x = -Math.PI / 2; runway.position.set(0, 0.004, 6.9);
+  runway.receiveShadow = true;
+  scene.add(runway);
+  const runwayLights = [];
+  for (let i = 0; i < 12; i++) [-0.8, 0.8].forEach((x) => {
+    const m = new THREE.MeshBasicMaterial({ color: STAGE_GOLD.clone(), toneMapped: false });
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 12), m);
+    dot.rotation.x = -Math.PI / 2; dot.position.set(x, 0.008, 3.7 + i * 0.55);
+    scene.add(dot);
+    runwayLights.push({ m, i });
+  });
+  // The panels around the back of the set light up again.
+  scene.children.filter((o) => o.isMesh && o.material === panelMat).forEach((o) => { o.visible = true; });
+  function animateStage(t, mood) {
+    const fast = mood === 'party' ? 3 : 1;
+    towerPanels.forEach(({ m, i, side }) => {
+      const wave = 0.5 + 0.5 * Math.sin(t * 3 * fast - i * 0.7 + side);
+      m.color.copy(STAGE_GOLD).multiplyScalar(0.35 + 1.4 * wave * wave);
     });
-  }).catch(() => { /* the room still has its wall, floor and TV */ });
+    runwayLights.forEach(({ m, i }) => {
+      const wave = 0.5 + 0.5 * Math.sin(t * 4 * fast - i * 0.6);
+      m.color.copy(STAGE_GOLD).multiplyScalar(0.4 + 1.6 * wave);
+    });
+  }
 
   // Confetti cannons.
   const CONF = 240;
@@ -916,13 +906,16 @@ function start() {
   let santaOn = false, santa = null; // santa: whichever detailed host is showing now
   const santaMats = [];
   const SANTA_Y = 0.3;
+  const hostFailed = {};
   function showSanta() {
     const want = santaOn ? 'xmas' : 'normal';
     Object.entries(hostModels).forEach(([k, m]) => { m.visible = k === want; });
     santa = hostModels[want] || null;
+    // Until the detailed host arrives the seat stays empty; the simple host only stands in if it can't load.
+    const fallback = !santa && hostFailed[want];
     santaMats.length = 0;
     if (santa) santa.traverse((m) => { if (m.isMesh && m.material) santaMats.push(m.material); });
-    const on = !!santa;
+    const on = !fallback;
     body.visible = !on;
     chair.visible = chairEdge.visible = !on;
     hat.visible = santaOn && !on;
@@ -939,11 +932,12 @@ function start() {
         host.add(m);
         hostModels[kind] = m;
         showSanta();
-      }, undefined, () => { hostLoading[kind] = false; });
-    }).catch(() => { hostLoading[kind] = false; });
+      }, undefined, () => { hostLoading[kind] = false; hostFailed[kind] = true; showSanta(); });
+    }).catch(() => { hostLoading[kind] = false; hostFailed[kind] = true; showSanta(); });
   }
   const loadSanta = () => loadHost('xmas');
   loadHost('normal');
+  showSanta();
 
   // Drop the expensive effects one at a time if frames are slow: bloom first, then shadows.
   function lighten() {
@@ -1044,7 +1038,8 @@ function start() {
     glow.intensity += ((now < flashUntil ? 14 : target.glow) - glow.intensity) * damp(0.01, dt);
     sweepL.target.position.set(Math.sin(t * 0.4) * 3, 0, -4); sweepR.target.position.set(Math.cos(t * 0.33) * 3, 0, -4);
 
-    holo.visible = !seated && !santa; // the floating ring is for the simple host only
+    holo.visible = !seated && body.visible; // the floating ring is for the simple host only
+    animateStage(t, wallState.mode);
     lamp.visible = seated;
     // One shadow-casting light at a time: the lamp at the table, the overhead spot everywhere else.
     if (fx.shadows && spot.castShadow === seated) spot.castShadow = !seated;

@@ -128,6 +128,6 @@ the daily schedule, so run the new `supabase/02_`–`05_` files in Supabase righ
 ### Licences
 - OpenTriviaQA questions: CC BY-SA 4.0. The adapted questions in `public/questions.js` and `supabase/02_`–`05_` are therefore also CC BY-SA 4.0,
   and the game must credit the source (it does, in How to play). Selling the game is allowed.
-- Host voice (`public/voice/`): synthesised with the Coqui TTS VITS model (MPL 2.0 code; the VCTK VITS model is
-  listed as Apache 2.0) trained on the CSTR VCTK corpus (CC BY 4.0), Irish speaker p298. Credited in How to play and the terms.
+- Host voices (`public/voice/michael/`, `public/voice/santa/`): synthesised with Kokoro-82M (Apache 2.0), voices am_michael and
+  am_santa, by `tools/voice/make_voice.py` from `public/host-lines.js`. Michael hosts all year, Santa all December. Credited in How to play and the terms.
 - Country data: ODbL 1.0 (mledoze/countries). Element data: ISC (periodic-table).

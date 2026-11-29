@@ -576,8 +576,28 @@
     syncStage();
     if (view === 'run' && run.status === 'intro') hostGreet();
   });
-  // The host's voice: recorded clips (voice/<id>.mp3, made from host-lines.js) played through Web Audio.
-  const HOST = window.HOST_LINES || {};
+  // The host's voice: recorded clips (voice/<host>/<key>-<n>.mp3, made from host-lines.js) played through
+  // Web Audio. Michael hosts all year, Santa all December; each moment has many takes.
+  const HOST_VOICES = window.HOST_VOICES || { michael: {} };
+  const hostName = () => (HOST_VOICES.santa && isXmas() ? 'santa' : 'michael');
+  const takesFor = (key) => (HOST_VOICES[hostName()] || {})[key] || [];
+  const HOST = new Proxy({}, { get: (_, key) => (typeof key === 'string' && takesFor(key).length ? takesFor(key)[0] : undefined) });
+  // Pick a take, avoiding the ones used most recently for that moment (remembered across visits).
+  const recentTakes = (() => { try { return JSON.parse(localStorage.getItem('tf:takes') || '{}'); } catch { return {}; } })();
+  const nextTake = {};
+  function chooseTake(key) {
+    const host = hostName(), takes = takesFor(key), slot = `${host}:${key}`;
+    if (!takes.length) return null;
+    if (nextTake[slot] != null) { const n = nextTake[slot]; delete nextTake[slot]; return n; }
+    const recent = recentTakes[slot] || [];
+    const fresh = takes.map((_, i) => i).filter((i) => !recent.includes(i));
+    const pool = fresh.length ? fresh : takes.map((_, i) => i);
+    const n = pool[Math.floor(Math.random() * pool.length)];
+    recentTakes[slot] = [n, ...recent].slice(0, Math.max(0, Math.min(takes.length - 1, 12)));
+    try { localStorage.setItem('tf:takes', JSON.stringify(recentTakes)); } catch { /* ignore */ }
+    return n;
+  }
+  const clipId = (key, n) => `${hostName()}/${key}-${n}`;
   const Voice = (() => {
     const cache = new Map();
     let src = null, gain = null, analyser = null, token = 0;
@@ -594,11 +614,19 @@
       return cache.get(id);
     }
     return {
-      preload(ids) { if (state.settings.voice && ctx()) ids.forEach((id) => HOST[id] && load(id).catch(() => {})); },
+      // Pick (and remember) the next take for each of these moments and start downloading it.
+      preload(keys) {
+        if (!state.settings.voice || !ctx()) return;
+        keys.forEach((key) => {
+          const slot = `${hostName()}:${key}`;
+          if (nextTake[slot] == null) { const n = chooseTake(key); if (n == null) return; nextTake[slot] = n; }
+          load(clipId(key, nextTake[slot])).catch(() => {});
+        });
+      },
       stop() { token++; try { if (src) src.stop(); } catch { /* already stopped */ } src = null; },
       async play(id, onStart) {
         const c = ctx();
-        if (!c || !HOST[id]) return;
+        if (!c || !id) return;
         if (c.state === 'suspended') c.resume().catch(() => {});
         const mine = ++token;
         let buf;
@@ -625,9 +653,12 @@
   })();
   let bubbleTimer = null;
   // The host says a line: a speech bubble over the table, his mouth moves, and his recorded voice plays.
-  function hostSay(id, display) {
+  function hostSay(key, display) {
     if (!(window.Stage && window.Stage.ok)) return;
-    const text = display || HOST[id] || '';
+    const n = chooseTake(key);
+    if (n == null) return;
+    const id = clipId(key, n);
+    const text = display || takesFor(key)[n] || '';
     if (!text) return;
     const b = $('host-bubble');
     const showFor = (ms) => { clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => (b.hidden = true), ms + 900); };
@@ -640,15 +671,12 @@
     stage('talk', Math.min(est, 600));
     Voice.play(id, (ms) => { stage('talk', ms); showFor(Math.max(est, ms)); Music.duck(ms + 300); });
   }
-  const pickLine = (lines) => lines[Math.floor(Math.random() * lines.length)];
   let greeted = false;
   function hostGreet() {
     if (greeted || !(window.Stage && window.Stage.ok)) return;
     greeted = true;
-    const name = online.me && online.me.name ? `, ${online.me.name}` : '';
-    const id = state.stats.played ? 'greetBack' : 'greetNew';
     stage('gesture', 'wave', 2200);
-    hostSay(id, name && HOST[id] ? HOST[id].replace(/^(Welcome to TenFold|Ah, you're back)/, `$1${name}`) : undefined);
+    hostSay(state.stats.played ? 'greetBack' : 'greetNew');
   }
 
   // ---------- Header / level ----------
@@ -847,8 +875,8 @@
   function renderQuestion() {
     stage('mood', run.mode === 'survival' ? 'survival' : 'question', survivalHeat());
     stage('lives', run.mode === 'survival' ? run.lives : null);
-    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay({ survival: 'firstSurvival', pub: 'pubWelcome', advent: 'adventWelcome', duel: 'duelWelcome' }[run.mode] || 'firstDaily'); }
-    if (run.i === 0) Voice.preload(['golden', 'actMain', 'actFinish', 'bigBrain', 'hot1', 'hot2', 'hot3', 'miss1', 'miss2', 'miss3', 'miss4', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
+    if (run.i === 0 && !run.greetedQ1) { run.greetedQ1 = true; hostSay({ survival: 'firstSurvival', pub: 'pubWelcome', advent: 'adventWelcome', duel: 'duelWelcome', quick: 'firstQuick', category: 'firstTopic', typeit: 'firstTypeit' }[run.mode] || 'firstDaily'); }
+    if (run.i === 0) Voice.preload(['golden', 'actMain', 'actFinish', 'bigBrain', 'right', 'rightFast', 'hot', 'miss', 'timeUp', 'lockIn', 'combo3', 'combo5', 'combo7', 'final', 'case25', 'case50', 'case75', 'case100']);
     Music.energy(isFinal(run) ? 1 : 0.5 + Math.min(run.combo, 5) * 0.1);
     const q = currentQ(), c = run.cur;
     const nextMult = comboMult(run.combo + 1);
@@ -996,6 +1024,7 @@
 
   function useLife(kind) {
     if (locked || run.phase !== 'q' || run.life[kind]) return;
+    hostSay(kind);
     if (run.online) {
       locked = true;
       run.usedLifeline = true;
@@ -1074,8 +1103,11 @@
     if (k === -1) return 0; // time ran out: straight to the answer
     return isFinal(run) ? 1500 : run.mode === 'survival' || run.mode === 'typeit' ? 550 : 850;
   }
+  let lastQ = null; // the question just answered: golden? final? answered fast?
   function suspense(ms) {
+    lastQ = { golden: isGolden(run), final: isFinal(run), fast: run.cur ? timeLeft() >= timeFor(run) - 4 : false };
     if (!ms) return;
+    if (lastQ.final || lastQ.golden || Math.random() < 0.25) hostSay('lockIn');
     stage('tension', true);
     stage('wall', isFinal(run) ? 'Final answer?' : 'Locked in', '', 'tension');
     Studio.drumroll(ms);
@@ -1180,8 +1212,16 @@
     comboEl.textContent = comboText();
     comboEl.classList.toggle('on', run.combo >= 2);
     stage('react', ok ? 'right' : 'wrong');
-    if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(HOST[`combo${run.combo}`] && Math.random() < 0.6 ? `combo${run.combo}` : pickLine(['hot1', 'hot2', 'hot3']));
-    else if (!ok && Math.random() < 0.5) hostSay(pickLine(['miss1', 'miss2', 'miss3', 'miss4']));
+    // The host reacts: big moments always, everyday answers often (not every time, so it stays fresh).
+    const ctxQ = lastQ || {};
+    lastQ = null;
+    if (ctxQ.golden) hostSay(ok ? 'goldenRight' : 'goldenMiss');
+    else if (ctxQ.final && run.mode !== 'survival') hostSay(ok ? 'finalRight' : 'finalMiss');
+    else if (ok && run.combo >= 3 && run.combo % 2 === 1) hostSay(HOST[`combo${run.combo}`] && Math.random() < 0.5 ? `combo${run.combo}` : 'hot');
+    else if (ok && ctxQ.fast && Math.random() < 0.7) hostSay('rightFast');
+    else if (ok && Math.random() < 0.55) hostSay('right');
+    else if (!ok && k < 0) hostSay('timeUp');
+    else if (!ok && Math.random() < 0.7) hostSay('miss');
     if (run.mode === 'survival' && ok) survivalMilestone();
     if (ok) {
       const last = run.answers[run.answers.length - 1];
@@ -1379,7 +1419,8 @@
     const correct = r.answers.filter((a) => a.ok).length;
     const special = FREE_MODES.includes(r.mode);
     const ringPct = Math.round(Math.min(1, survival ? correct / FREE_DAY_TARGET : correct / Math.max(1, r.ids.length)) * 100);
-    if (fresh && !special) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect' : 'doneDaily');
+    if (fresh && !special) hostSay(survival ? 'doneSurvival' : correct === 10 && r.ids.length === 10 ? 'donePerfect'
+      : correct >= 7 ? 'doneGreat' : correct >= 4 ? 'doneOk' : 'doneLow');
     if (fresh && r.mode === 'advent') hostSay('adventDone');
     if (fresh && r.mode === 'pub') hostSay('pubDone');
     if (fresh) stage('gesture', correct >= Math.ceil(r.ids.length * 0.6) || survival ? 'clap' : 'shrug', 2200);
@@ -3248,6 +3289,7 @@
     else if (p.kind === 'shield') state.stats.shields = Math.min(2, (state.stats.shields || 0) + 1);
     save();
     track('box_open', { gold, kind: p.kind, xp: p.xp || 0 });
+    hostSay('boxOpen');
     showReveal({ box: gold ? 'gold' : 'plain', prize: p, back: unlockedBack, onDone: () => {
       if (p.kind === 'xp') addXP(p.xp); else { syncProgress(); renderHeader(); }
       if ($('box-card')) { $('box-card').outerHTML = boxHTML(); bindBox(); }
@@ -3298,6 +3340,7 @@
   function celebrateLevel() {
     const { lvl, name } = levelInfo(state.stats.xp);
     showReveal({ level: lvl, title: name, sub: `You're now level ${lvl}. Keep going for new card designs.`, cta: 'Nice!' });
+    hostSay('levelUp');
     stage('celebrate');
     revealUnlocks();
   }
