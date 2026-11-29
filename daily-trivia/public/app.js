@@ -29,7 +29,7 @@
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
   const MODE_LABEL = { typeit: 'Type It', quick: 'Quick Ten', category: 'Topic', survival: 'Survival', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz' };
-  const VIEW_LABEL = { owner: 'Your stats', board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
+  const VIEW_LABEL = { backs: 'Collection', owner: 'Your stats', board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
   const BADGES = [
     ['first', '🌱', 'First steps', 'Finish your first daily ten'],
     ['streak3', '🔥', 'Warming up', 'Play 3 days in a row'],
@@ -566,6 +566,7 @@
   }
   const survivalHeat = () => (run.mode === 'survival' ? Math.min(1, run.answers.length / 25) : 0);
   window.addEventListener('stage-ready', () => {
+    applyBack();
     document.body.classList.add('stage-on');
     stage('season', isXmas() ? 'xmas' : null);
     stage('quality', state.settings.cinema ? 'high' : 'low');
@@ -706,6 +707,7 @@
     if (view === 'board') return renderBoard();
     if (view === 'connect') return renderConnect();
     if (view === 'owner') return renderOwner();
+    if (view === 'backs') return renderBacks();
     if (SOCIAL_VIEWS[view]) return SOCIAL_VIEWS[view]();
     if (run.status === 'intro') return renderIntro();
     if (run.status === 'done') return renderDone(false);
@@ -985,7 +987,7 @@
     if (isFinal(run) && run.wager == null) { run.phase = 'wager'; save(); return render(); }
     run.phase = 'q';
     // At the card table the clock starts once the cards are dealt (and after the walk to the table).
-    const delay = cardMode() ? (window.Stage.walking ? 1900 : 750) : 0;
+    const delay = cardMode() ? (window.Stage.walking ? 2400 : 1200) : 0; // the deal and the flip
     run.cur = { startedAt: Date.now() + delay, frozenLeft: null, removed: [], doubled: false };
     save();
     render();
@@ -1437,7 +1439,8 @@
         ${daily ? '' : keepPlaying}
         <div class="share-row"><button class="share-btn" id="btn-share">${icon('share')} Share score</button>
           ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge friends</button>` : ''}</div>
-        <div class="next-row"><div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div></div>
+        <div class="next-row"><div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>${tomorrowHTML()}</div>
+        ${daily ? boxHTML() : ''}
         ${daily ? installHTML() : ''}
         ${daily ? keepPlaying : ''}
         ${gamesRailHTML()}
@@ -1459,6 +1462,7 @@
     if ($('special-card')) renderSpecialCard(r, fresh);
     bindGamesRail();
     bindInstall();
+    bindBox();
     if (fresh) requestAnimationFrame(() => setTimeout(() => { const f = $('ring-fg'); if (f) f.style.strokeDashoffset = 100 - ringPct; }, 120));
     if (!daily) {
       $('btn-again').addEventListener('click', () => (r.mode === 'duel' ? newDuel() : r.mode === 'advent' ? go('advent')
@@ -1479,10 +1483,11 @@
       buzz([30, 60, 30, 60, 120]);
       // New badges are shown on the results screen itself, so only level-ups and shields get a toast.
       const msgs = [];
-      if (r.leveledUp) msgs.push(`⬆️ Level up! ${$('lvl-name').textContent}`);
+      if (r.leveledUp) setTimeout(() => celebrateLevel(), 2300);
       if (r.earnedShield) msgs.push('🛡️ 7-day streak! You earned a streak shield');
       if (badges.length) setTimeout(() => sfx('badge'), 1500);
       msgs.forEach((m, i) => setTimeout(() => toast(m, 2600), 1500 + i * 2800));
+      setTimeout(() => revealUnlocks(), r.leveledUp ? 5200 : 2600);
     }
   }
 
@@ -2682,7 +2687,7 @@
       : 'Create an account to keep your name, streak and scores on any device.';
     $('btn-account').textContent = account ? 'Sign out' : 'Sign up';
   }
-  const progressSnapshot = () => ({ stats: state.stats, badges: state.badges, premium: state.premium });
+  const progressSnapshot = () => ({ stats: state.stats, badges: state.badges, premium: state.premium, backs: state.backs });
   let syncTimer = null;
   function syncProgress() {
     if (!ONLINE || !online.sb || !online.me) return;
@@ -2707,6 +2712,10 @@
       st.history = [...byDay.values()].sort((a, b) => a.day - b.day).slice(-60);
     }
     if (p.badges && typeof p.badges === 'object') for (const [k, v] of Object.entries(p.badges)) if (!state.badges[k]) state.badges[k] = v;
+    if (p.backs && Array.isArray(p.backs.owned)) { // card designs you've won follow you to every device
+      const mine = myBacks();
+      p.backs.owned.forEach((id) => { if (typeof id === 'string' && !mine.owned.includes(id)) mine.owned.push(id); });
+    }
     if (p.premium && (!state.premium || (p.premium.role === 'owner' && state.premium.role !== 'owner'))) state.premium = p.premium;
     save();
     renderPremium();
@@ -2976,6 +2985,7 @@
     confetti();
     stage('celebrate');
     if (view !== 'run' || run.status !== 'playing') render();
+    setTimeout(() => revealUnlocks(), 2500); // the Unlimited card designs
   }
   // Back from Stripe (?paid=1), or back in the app after paying in a browser tab: ask the server.
   async function checkPaid(fromLink) {
@@ -3090,6 +3100,204 @@
     window.addEventListener('unhandledrejection', (e) => report(e.reason && (e.reason.message || e.reason), 'promise', 0));
     window.addEventListener('appinstalled', () => track('install'));
   })();
+
+  // A taste of tomorrow's show, so there's something to come back for.
+  function tomorrowHTML() {
+    const names = [...new Set((dailyTwists(today + 1) || []).filter(Boolean).map((r) => r[0]))];
+    const bits = names.concat(TW.goldenSlot(today + 1) >= 0 ? ['★ Golden ×3'] : []);
+    const streak = state.stats.lastPlayedDay === today && state.stats.cur > 0 ? `🔥 Day ${state.stats.cur + 1} of your streak` : '';
+    if (!bits.length && !streak) return '';
+    return `<div class="tomorrow"><span class="tomorrow-label">Tomorrow</span>${streak ? `<span class="chip hot">${streak}</span>` : ''}${bits.map((b) => `<span class="chip">${esc(b)}</span>`).join('')}</div>`;
+  }
+
+  // ---------- The collection: card-back designs (backs.js) ----------
+  // Won by levelling up, long streaks and the daily prize box; two are Unlimited's. The chosen one is
+  // on the back of every card dealt at the table.
+  const BACKS = (window.TF_BACKS && window.TF_BACKS.list) || [];
+  function myBacks() {
+    if (!state.backs || !Array.isArray(state.backs.owned)) state.backs = { owned: ['classic'], on: 'classic', seen: ['classic'] };
+    if (!Array.isArray(state.backs.seen)) state.backs.seen = state.backs.owned.slice();
+    return state.backs;
+  }
+  function backUnlocked(b) {
+    const [how, n] = b.how.split(':');
+    if (myBacks().owned.includes(b.id) || how === 'start') return true;
+    if (how === 'level') return levelInfo(state.stats.xp).lvl >= +n;
+    if (how === 'streak') return Math.max(state.stats.max || 0, state.stats.cur || 0) >= +n;
+    if (how === 'unlimited') return isPremium();
+    if (how === 'december') return ukNow().m === 12;
+    return false;
+  }
+  const backHow = (b) => {
+    const [how, n] = b.how.split(':');
+    return how === 'level' ? `Reach level ${n}` : how === 'streak' ? `Play ${n} days in a row` : how === 'box' ? 'Only from the prize box'
+      : how === 'unlimited' ? 'TenFold Unlimited' : how === 'december' ? 'Free all December' : 'Yours';
+  };
+  function applyBack() {
+    const m = myBacks(), b = BACKS.find((x) => x.id === m.on);
+    if (!b || !backUnlocked(b)) m.on = 'classic';
+    stage('cardBack', m.on);
+  }
+  const thumbs = {};
+  function backThumb(id) {
+    if (!thumbs[id] && window.TF_BACKS) {
+      const c = document.createElement('canvas'); c.width = 180; c.height = 250;
+      window.TF_BACKS.draw(c.getContext('2d'), id, 180, 250);
+      thumbs[id] = c.toDataURL('image/png');
+    }
+    return thumbs[id] || '';
+  }
+  // Designs that have just become yours (level, streak, December, Unlimited) and haven't been shown yet.
+  function newUnlocks() {
+    const m = myBacks();
+    return BACKS.filter((b) => !m.seen.includes(b.id) && backUnlocked(b));
+  }
+  function renderBacks() {
+    lobby();
+    const m = myBacks(), got = BACKS.filter(backUnlocked).length;
+    screen.innerHTML = `<section class="hub backs-view"><div class="eyebrow">Your collection</div>
+      <h2 class="hub-title">Card designs <span class="backs-count">${got} / ${BACKS.length}</span></h2>
+      <p class="lede">Your chosen design is on the back of every card the host deals you. Win more from the daily prize box, by levelling up and by keeping your streak.</p>
+      <div class="backs-grid">${BACKS.map((b) => {
+        const own = backUnlocked(b), on = m.on === b.id;
+        return `<button class="back-tile ${own ? '' : 'locked'} ${on ? 'on' : ''}" data-back="${b.id}" aria-label="${esc(b.name)}${own ? '' : ', locked'}">
+          <span class="back-img"><img src="${backThumb(b.id)}" alt="" width="90" height="125" loading="lazy" />${own ? '' : `<i>${icon('lock')}</i>`}</span>
+          <b>${esc(b.name)}</b><small>${on ? 'In use' : own ? 'Tap to use' : esc(backHow(b))}</small></button>`;
+      }).join('')}</div>
+      <button class="ghost" id="btn-backs-home">Home</button></section>`;
+    screen.querySelector('.backs-grid').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-back]');
+      if (!t) return;
+      const b = BACKS.find((x) => x.id === t.dataset.back);
+      if (!backUnlocked(b)) {
+        if (b.how === 'unlimited') return openPaywall(`The ${b.name} card design`);
+        return toast(`🔒 ${backHow(b)}`, 2200);
+      }
+      m.on = b.id; save(); syncProgress(); applyBack(); sfx('tick'); buzz(8);
+      renderBacks();
+    });
+    $('btn-backs-home').addEventListener('click', () => go('run', state.run));
+  }
+
+  // ---------- The daily prize box ----------
+  // Finish the daily ten and a prize box appears: tap to open it for a surprise. Unlimited players get a
+  // second, gold box with better odds; free players see it, locked.
+  function boxState() {
+    if (!state.box || state.box.day !== today) state.box = { day: today, free: null, gold: null };
+    return state.box;
+  }
+  function rollPrize(gold) {
+    const m = myBacks(), r = Math.random();
+    const boxOnly = BACKS.filter((b) => b.how === 'box' && !m.owned.includes(b.id));
+    const odds = gold ? { jackpot: 0.08, back: 0.25, shield: 0.15, big: 0.3 } : { jackpot: 0.03, back: 0.12, shield: 0.1, big: 0.2 };
+    let edge = odds.jackpot;
+    if (r < edge) return { kind: 'xp', xp: 1000, jackpot: true };
+    if (r < (edge += odds.back)) return boxOnly.length ? { kind: 'back', id: boxOnly[Math.floor(Math.random() * boxOnly.length)].id } : { kind: 'xp', xp: 300 };
+    if (r < (edge += odds.shield)) return state.stats.shields < 2 ? { kind: 'shield' } : { kind: 'xp', xp: 200 };
+    if (r < (edge += odds.big)) return { kind: 'xp', xp: gold ? 400 : 250 };
+    return { kind: 'xp', xp: gold ? 150 + Math.round(Math.random() * 15) * 10 : 50 + Math.round(Math.random() * 10) * 10 };
+  }
+  function prizeText(p) {
+    if (p.kind === 'back') { const b = BACKS.find((x) => x.id === p.id); return { big: 'New card design!', small: b ? b.name : '', icon: '🃏' }; }
+    if (p.kind === 'shield') return { big: 'Streak shield', small: 'Miss a day and your streak survives', icon: '🛡️' };
+    return { big: `+${fmt(p.xp)} XP`, small: p.jackpot ? 'JACKPOT!' : p.xp >= 250 ? 'A big one!' : 'Towards your next level', icon: p.jackpot ? '💰' : '⚡' };
+  }
+  function boxHTML() {
+    if (run.status !== 'done' || run.mode !== 'daily') return '';
+    const b = boxState(), prem = isPremium();
+    const one = (gold) => {
+      const p = gold ? b.gold : b.free, locked = gold && !prem;
+      if (p) { const t = prizeText(p); return `<div class="box-slot opened ${gold ? 'gold' : ''}"><span class="box-ico">${t.icon}</span><div><b>${esc(t.big)}</b><small>${esc(t.small)}</small></div></div>`; }
+      return `<button class="box-slot ${gold ? 'gold' : ''} ${locked ? 'locked' : 'ready'}" data-box="${gold ? 'gold' : 'free'}">
+        <span class="box-ico"><span class="mini-box ${gold ? 'gold' : ''}"></span></span>
+        <div><b>${gold ? 'Gold box' : 'Prize box'}</b><small>${locked ? 'Unlimited players open this one too' : 'Tap to open'}</small></div>
+        ${locked ? `<em>${icon('lock')}</em>` : '<em class="open-tag">Open</em>'}</button>`;
+    };
+    return `<div class="box-card" id="box-card"><div class="box-head"><span>Today's prizes</span><button class="link-btn" id="btn-collection">Collection ${BACKS.filter(backUnlocked).length}/${BACKS.length}</button></div>
+      ${one(false)}${one(true)}</div>`;
+  }
+  function bindBox() {
+    const card = $('box-card');
+    if (!card) return;
+    $('btn-collection').addEventListener('click', () => go('backs'));
+    card.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-box]');
+      if (!t) return;
+      const gold = t.dataset.box === 'gold';
+      if (gold && !isPremium()) { track('gold_box_locked'); return openPaywall('The Gold prize box'); }
+      openBox(gold);
+    });
+  }
+  function openBox(gold) {
+    const b = boxState();
+    if (gold ? b.gold : b.free) return;
+    const p = rollPrize(gold);
+    if (gold) b.gold = p; else b.free = p;
+    // Apply the prize straight away (the animation is only the show).
+    let unlockedBack = null;
+    if (p.kind === 'back') { const m = myBacks(); if (!m.owned.includes(p.id)) m.owned.push(p.id); if (!m.seen.includes(p.id)) m.seen.push(p.id); unlockedBack = p.id; }
+    else if (p.kind === 'shield') state.stats.shields = Math.min(2, (state.stats.shields || 0) + 1);
+    save();
+    track('box_open', { gold, kind: p.kind, xp: p.xp || 0 });
+    showReveal({ box: gold ? 'gold' : 'plain', prize: p, back: unlockedBack, onDone: () => {
+      if (p.kind === 'xp') addXP(p.xp); else { syncProgress(); renderHeader(); }
+      if ($('box-card')) { $('box-card').outerHTML = boxHTML(); bindBox(); }
+    } });
+  }
+
+  // ---------- The big reveal: prize boxes, level-ups and new designs ----------
+  // A full-screen moment: light rays, the box shakes and bursts open, and the prize flips in.
+  const revealQueue = [];
+  let revealing = false;
+  function showReveal(o) { revealQueue.push(o); if (!revealing) nextReveal(); }
+  function nextReveal() {
+    const o = revealQueue.shift();
+    if (!o) { revealing = false; return; }
+    revealing = true;
+    const el = document.createElement('div');
+    el.className = `reveal ${o.box ? 'is-box' : 'is-card'} ${o.box === 'gold' || (o.prize && o.prize.jackpot) ? 'golden' : ''}`;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', o.title || 'Prize');
+    const t = o.prize ? prizeText(o.prize) : { big: o.title, small: o.sub, icon: o.icon };
+    const art = o.back ? `<img class="reveal-back" src="${backThumb(o.back)}" alt="" />` : o.level ? `<div class="reveal-level"><small>Level</small><b>${o.level}</b></div>` : `<div class="reveal-icon">${t.icon}</div>`;
+    el.innerHTML = `<div class="reveal-rays"></div><div class="reveal-glow"></div>
+      ${o.box ? `<div class="reveal-box ${o.box}"><i class="lid"></i><i class="body"></i><i class="ribbon"></i></div>` : ''}
+      <div class="reveal-sparks">${Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${120 + (i % 4) * 40}px;--t:${(i % 5) * 60}ms"></i>`).join('')}</div>
+      <div class="reveal-prize">${art}<h2>${esc(t.big || '')}</h2><p>${esc(t.small || '')}</p>
+        <button class="go" type="button">${o.cta || 'Collect'}</button>${o.back ? '<button class="link-btn reveal-use" type="button">Use this design</button>' : ''}</div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('in'));
+    const burst = () => {
+      el.classList.add('open');
+      Studio.sting(o.prize && (o.prize.jackpot || o.prize.kind === 'back') || o.level ? 'fanfare' : 'golden');
+      if (o.prize && o.prize.jackpot) Studio.cheer(2.5); else Studio.applause(1.6, 0.8);
+      confetti(); buzz([20, 40, 80]);
+    };
+    if (o.box) { Studio.drumroll(1100); sfx('tick'); setTimeout(burst, 1150); } else setTimeout(burst, 250);
+    const close = (use) => {
+      if (!el.isConnected) return;
+      if (use && o.back) { myBacks().on = o.back; save(); applyBack(); toast('Your cards have a new back 🃏', 2200); }
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); if (o.onDone) o.onDone(); nextReveal(); }, 380);
+    };
+    el.querySelector('.reveal-prize .go').addEventListener('click', () => close(false));
+    if (o.back) el.querySelector('.reveal-use').addEventListener('click', () => close(true));
+  }
+  function celebrateLevel() {
+    const { lvl, name } = levelInfo(state.stats.xp);
+    showReveal({ level: lvl, title: name, sub: `You're now level ${lvl}. Keep going for new card designs.`, cta: 'Nice!' });
+    stage('celebrate');
+    revealUnlocks();
+  }
+  // Show any designs that have just become yours.
+  function revealUnlocks() {
+    const m = myBacks();
+    for (const b of newUnlocks()) {
+      m.seen.push(b.id);
+      if (!m.owned.includes(b.id) && b.how !== 'unlimited' && b.how !== 'december') m.owned.push(b.id);
+      showReveal({ back: b.id, title: 'New card design!', sub: `${b.name} · ${backHow(b)}`, cta: 'Keep it' });
+    }
+    save();
+  }
 
   // ---------- "Add to your home screen" ----------
   // Shown under the daily ten's results to people playing in a browser tab. Chrome, Edge and Android
@@ -3229,6 +3437,7 @@
   $('btn-delete').addEventListener('click', openDelete);
   $('del-form').addEventListener('submit', deleteEverything);
   $('btn-owner').addEventListener('click', () => { hideModals(); go('owner'); });
+  $('btn-backs').addEventListener('click', () => { hideModals(); go('backs'); });
   $('set-stats').addEventListener('change', (e) => { state.settings.stats = e.target.checked; save(); if (!e.target.checked) trackQ.length = 0; });
   $('btn-have-code').addEventListener('click', () => { hideModals(); $('modal-settings').hidden = false; $('code-input').focus(); });
   $('code-form').addEventListener('submit', async (e) => {
@@ -3249,7 +3458,7 @@
   function addXP(n) {
     const before = levelInfo(state.stats.xp).lvl;
     state.stats.xp += Math.max(0, Math.round(n));
-    if (levelInfo(state.stats.xp).lvl > before) setTimeout(() => toast(`⬆️ Level up! ${levelInfo(state.stats.xp).name}`, 2600), 900);
+    if (levelInfo(state.stats.xp).lvl > before) setTimeout(() => celebrateLevel(), 900);
     renderHeader();
     save();
     syncProgress();

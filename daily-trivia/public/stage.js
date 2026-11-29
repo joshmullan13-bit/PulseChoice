@@ -390,7 +390,7 @@ function start() {
     }
     boardTex.needsUpdate = true;
   }
-  if (document.fonts) Promise.all([document.fonts.load(MARKER(60)), document.fonts.load(QFONT(60))]).then(() => { if (boardInfo) drawBoard(boardInfo); cards.forEach((c, i) => c.text && drawCard(c, i, c.text, c.gold)); }).catch(() => {});
+  if (document.fonts) Promise.all([document.fonts.load(MARKER(60)), document.fonts.load(QFONT(60)), document.fonts.load('800 60px Fraunces')]).then(() => { drawBack(backId); if (boardInfo) drawBoard(boardInfo); cards.forEach((c, i) => c.text && drawCard(c, i, c.text, c.gold)); }).catch(() => {});
 
   // Cards.
   const CARD_W = 0.36, CARD_H = 0.5;
@@ -406,20 +406,19 @@ function start() {
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / CARD_W + 0.5, pos.getY(i) / CARD_H + 0.5);
   }
   const glowGeo = new THREE.ShapeGeometry(cardShape, 6);
-  function cardBackTexture() {
-    const c = document.createElement('canvas'); c.width = 360; c.height = 500;
-    const g = c.getContext('2d');
-    g.fillStyle = '#13203f'; g.fillRect(0, 0, 360, 500);
-    g.strokeStyle = '#c9a24d'; g.lineWidth = 2; g.globalAlpha = 0.55;
-    for (let x = -500; x < 860; x += 34) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 500, 500); g.stroke(); g.beginPath(); g.moveTo(x + 500, 0); g.lineTo(x, 500); g.stroke(); }
-    g.globalAlpha = 1; g.lineWidth = 6; g.strokeRect(18, 18, 324, 464);
-    g.fillStyle = '#13203f'; g.beginPath(); g.arc(180, 250, 72, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#c9a24d'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = '#e8c874'; g.font = '700 64px Fraunces, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('TF', 180, 254);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  // The back of the cards: the player's chosen design from their collection (backs.js).
+  const backCanvas = document.createElement('canvas'); backCanvas.width = 360 * TXS; backCanvas.height = 500 * TXS;
+  const backTex = new THREE.CanvasTexture(backCanvas); backTex.colorSpace = THREE.SRGBColorSpace; backTex.anisotropy = MAX_ANISO;
+  let backId = 'classic';
+  function drawBack(id) {
+    backId = id || 'classic';
+    const g = backCanvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, backCanvas.width, backCanvas.height);
+    if (window.TF_BACKS) window.TF_BACKS.draw(g, backId, backCanvas.width, backCanvas.height);
+    backTex.needsUpdate = true;
   }
-  const backMat = new THREE.MeshBasicMaterial({ map: cardBackTexture(), side: THREE.FrontSide });
+  drawBack('classic');
+  const backMat = new THREE.MeshBasicMaterial({ map: backTex, side: THREE.FrontSide, toneMapped: false });
   const LETTERS = 'ABCD';
   const cards = [0, 1, 2, 3].map((i) => {
     const c = document.createElement('canvas'); c.width = 512 * TXS; c.height = 712 * TXS;
@@ -1034,13 +1033,23 @@ function start() {
         c.g.visible = true;
         c.g.position.copy(hostHand);
         c.g.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI, 0));
-        const toQ = slotQuat(c), fromQ = c.g.quaternion.clone(), from = hostHand.clone();
+        // Dealt face down (so your card design shows), then flipped over one by one, game-show style.
+        const toQ = slotQuat(c), downQ = toQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+        const fromQ = c.g.quaternion.clone(), from = hostHand.clone();
         tween(380, (p) => {
           if (my !== dealToken) return;
           c.g.position.lerpVectors(from, c.slot, p); c.g.position.y += Math.sin(p * Math.PI) * 0.18;
           const spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (1 - p) * Math.PI * 2, 0));
-          c.g.quaternion.slerpQuaternions(fromQ, toQ, p).multiply(spin);
-        }, dealStart + i * 85).then(() => { if (my === dealToken) c.g.quaternion.copy(toQ); });
+          c.g.quaternion.slerpQuaternions(fromQ, downQ, p).multiply(spin);
+        }, dealStart + i * 85).then(() => {
+          if (my !== dealToken) return;
+          c.g.quaternion.copy(downQ);
+          return tween(240, (p) => {
+            if (my !== dealToken) return;
+            c.g.quaternion.slerpQuaternions(downQ, toQ, ease(p));
+            c.g.position.copy(c.slot); c.g.position.y += Math.sin(p * Math.PI) * 0.05;
+          }, 60 + i * 70).then(() => { if (my === dealToken) { c.g.quaternion.copy(toQ); c.g.position.copy(c.slot); } });
+        });
       });
       Stage.gesture('point', 900);
       return new Promise((res) => setTimeout(() => {
@@ -1048,9 +1057,11 @@ function start() {
         dealt = true;
         (info.removed || []).forEach((k) => Stage.removeCard(k, true));
         res();
-      }, dealStart + 3 * 85 + 400));
+      }, dealStart + 3 * 85 + 380 + 60 + 3 * 70 + 240));
     },
     onCard(fn) { cardHandler = fn; },
+    // Show a card-back design from the collection (backs.js).
+    cardBack(id) { if (id !== backId) drawBack(id); },
     get walking() { return walking; },
     // The video wall behind the host: big text, a small line under it, and a mode ('logo', 'tension', 'party').
     wall(text, sub = '', mode = 'logo') { wallState.text = String(text || ''); wallState.sub = String(sub || '').toUpperCase(); wallState.mode = mode; if (mode !== 'party') bursts.length = 0; },
