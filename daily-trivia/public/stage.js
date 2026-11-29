@@ -88,6 +88,47 @@ function start() {
   inner.rotation.x = -Math.PI / 2; inner.position.y = TABLE_Y + 0.002;
   table.add(top, stem, rim, inner);
   scene.add(table);
+  // The tabletop: green baize in the middle and a polished wood edge, like a real card table.
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 1024;
+    const g = c.getContext('2d'), R = 512;
+    const wood = g.createRadialGradient(R, R, R * 0.8, R, R, R);
+    wood.addColorStop(0, '#3a1d0e'); wood.addColorStop(0.5, '#5b2f15'); wood.addColorStop(1, '#2a1409');
+    g.fillStyle = wood; g.fillRect(0, 0, 1024, 1024);
+    g.globalAlpha = 0.18; g.strokeStyle = '#1a0b04';
+    for (let r = R * 0.8; r < R; r += 3 + Math.random() * 5) { g.lineWidth = 1 + Math.random() * 2; g.beginPath(); g.arc(R, R, r, 0, Math.PI * 2); g.stroke(); }
+    g.globalAlpha = 1;
+    const felt = g.createRadialGradient(R, R, 0, R, R, R * 0.79);
+    felt.addColorStop(0, '#17573f'); felt.addColorStop(0.75, '#0f4231'); felt.addColorStop(1, '#0a2e22');
+    g.fillStyle = felt; g.beginPath(); g.arc(R, R, R * 0.79, 0, Math.PI * 2); g.fill();
+    const img = g.getImageData(0, 0, 1024, 1024), d = img.data; // the nap of the cloth
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(img, 0, 0);
+    g.strokeStyle = '#c9a24d'; g.lineWidth = 5; g.globalAlpha = 0.8;
+    g.beginPath(); g.arc(R, R, R * 0.79, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2; g.globalAlpha = 0.35; g.beginPath(); g.arc(R, R, R * 0.42, 0, Math.PI * 2); g.stroke();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    top.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 });
+  }
+  // A lamp hanging low over the table: a warm pool of light on the felt and on the host's face.
+  const lamp = new THREE.Group();
+  {
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x1b2a22, metalness: 0.7, roughness: 0.35 });
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.3, 0.22, 40, 1, true), shadeMat);
+    const inside = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.295, 0.215, 40, 1, true),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.25, 0.8), side: THREE.BackSide, toneMapped: false }));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.5, 1.7), toneMapped: false }));
+    bulb.position.y = -0.07;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 3, 6), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+    cord.position.y = 1.6;
+    lamp.add(shade, inside, bulb, cord);
+  }
+  const lampLight = new THREE.PointLight(0xffc98a, 0, 4.5, 1.6);
+  lampLight.position.y = -0.12;
+  lamp.add(lampLight);
+  lamp.position.set(0, 2.5, -0.6);
+  lamp.visible = false;
+  scene.add(lamp);
   const holoMat = new THREE.MeshBasicMaterial({ color: AMBER.clone(), transparent: true, opacity: 0.55 });
   const holo = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.012, 6, 64), holoMat);
   holo.position.set(0, TABLE_Y + 0.55, -0.1);
@@ -322,7 +363,7 @@ function start() {
   pen.rotation.z = Math.PI / 2; pen.position.set(0.25, -BOARD_H / 2 - 0.02, 0.03);
   board.add(boardFrame, boardFace, tray, pen);
   board.position.set(0, 1.3, -0.78);
-  board.rotation.x = -0.16;
+  board.rotation.x = -0.06;
   board.visible = false;
   scene.add(board);
 
@@ -493,19 +534,27 @@ function start() {
   const seat = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60 };
   // Where a picked-up card is held: low enough that the question board stays in view above it.
   let inspectY = -0.28, inspectZ = -1.1;
+  // At the table you sit right across from the host, at eye level: him close up with the question board
+  // at his chest, the four cards on the felt between you, your hands resting at the bottom of the view.
+  const SEAT = {
+    portrait: { pos: [0, 1.36, 0.72], look: [0, 1.27, -1.2], fov: 68, board: [0, 1.17, -0.82, 0.5], cardScale: 0.74,
+      xs: [-0.145, 0.145, -0.145, 0.145], zs: [-0.6, -0.6, -0.26, -0.26], ys: [0.84, 0.84, 0.83, 0.83], tilt: -1.12, hands: [0.3, 0.86, 0.12] },
+    landscape: { pos: [0, 1.42, 1.0], look: [0, 1.22, -1.2], fov: 50, board: [0, 1.22, -0.86, 0.56], cardScale: 0.8,
+      xs: [-0.48, -0.16, 0.16, 0.48], zs: [-0.4, -0.4, -0.4, -0.4], ys: [0.84, 0.84, 0.84, 0.84], tilt: -1.1, hands: [0.62, 0.86, 0.38] },
+  };
+  let cardScale = 1;
   function seatLayout() {
-    const portrait = camera.aspect < 0.95;
-    inspectY = portrait ? -0.3 : -0.27; inspectZ = portrait ? -1.1 : -1.15;
-    if (portrait) {
-      seat.pos.set(0, 2.0, 2.62); seat.look.set(0, 1.02, -0.2); seat.fov = 64;
-      const xs = [-0.195, 0.195, -0.195, 0.195], zs = [0.92, 0.92, 1.36, 1.36];
-      cards.forEach((c, i) => { c.slot.set(xs[i], i < 2 ? 1.0 : 0.95, zs[i]); c.slotRot.set(-0.66, 0, 0); });
-      hands.L.rest.set(-0.38, 0.85, 1.78); hands.R.rest.set(0.38, 0.85, 1.78);
-    } else {
-      seat.pos.set(0, 2.05, 2.9); seat.look.set(0, 1.18, -0.4); seat.fov = wide ? 50 : 54;
-      cards.forEach((c, i) => { c.slot.set(-0.63 + i * 0.42, 1.0, 0.92); c.slotRot.set(-0.66, 0, (1.5 - i) * 0.035); });
-      hands.L.rest.set(-0.78, 0.86, 1.32); hands.R.rest.set(0.78, 0.86, 1.32);
-    }
+    const portrait = camera.aspect < 0.95, L = portrait ? SEAT.portrait : SEAT.landscape;
+    inspectY = portrait ? -0.2 : -0.2; inspectZ = portrait ? -0.95 : -1.0;
+    seat.pos.set(...L.pos); seat.look.set(...L.look); seat.fov = portrait ? L.fov : (wide ? L.fov - 4 : L.fov);
+    board.position.set(L.board[0], L.board[1], L.board[2]); board.scale.setScalar(L.board[3]);
+    cardScale = L.cardScale;
+    cards.forEach((c, i) => {
+      c.slot.set(L.xs[i], L.ys[i], L.zs[i]);
+      c.slotRot.set(L.tilt, 0, portrait ? 0 : (1.5 - i) * 0.03);
+      c.g.scale.setScalar(cardScale);
+    });
+    hands.L.rest.set(-L.hands[0], L.hands[1], L.hands[2]); hands.R.rest.set(L.hands[0], L.hands[1], L.hands[2]);
     hands.L.restRotY = 0.35; hands.R.restRotY = -0.35;
     for (const h of [hands.L, hands.R]) if (!h.busy) { h.g.position.copy(h.rest); h.g.rotation.set(0.05, h.restRotY, 0); }
   }
@@ -529,6 +578,10 @@ function start() {
     });
   }
   const slotQuat = (c) => new THREE.Quaternion().setFromEuler(c.slotRot);
+  // A card held up off the table, tipped towards you.
+  function liftPose(c, k = 1) {
+    return { pos: c.slot.clone().add(new THREE.Vector3(0, 0.11 * k, 0.1 * k)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(c.slotRot.x + 0.55 * k, 0, c.slotRot.z)) };
+  }
   function reach(hand, to, ms = 260) {
     hand.busy = true;
     const from = hand.g.position.clone();
@@ -556,7 +609,7 @@ function start() {
     if (m.isMesh && !(m.material && m.material.blending === THREE.AdditiveBlending)) m.castShadow = true;
   }));
   top.receiveShadow = true; floor.receiveShadow = true;
-  const spotHome = spot.target.position.clone(), spotCards = new THREE.Vector3(0, 0.9, 1.15);
+  const spotHome = spot.target.position.clone(), spotCards = new THREE.Vector3(0, 0.84, -0.35);
 
   const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 
@@ -824,6 +877,9 @@ function start() {
     sweepL.target.position.set(Math.sin(t * 0.4) * 3, 0, -4); sweepR.target.position.set(Math.cos(t * 0.33) * 3, 0, -4);
 
     holo.visible = !seated;
+    lamp.visible = seated;
+    lampLight.intensity += ((seated ? 3.2 : 0) - lampLight.intensity) * damp(0.05, dt);
+    lamp.rotation.z = Math.sin(t * 0.7) * 0.012; // it sways, just a little
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
     holo.rotation.z = t * 0.5;
     holo.position.y = TABLE_Y + 0.55 + Math.sin(t * 1.3) * 0.03;
@@ -1093,20 +1149,19 @@ function start() {
       selected = k;
       if (prev >= 0 && prev !== k) moveCard(cards[prev], cards[prev].slot, slotQuat(cards[prev]), 260);
       if (k < 0) { handHome(hands.R); return; }
-      const c = cards[k], pose = inspectPose({});
+      // You lift the card up off the felt and tip it towards you: the question stays in view above it.
+      const c = cards[k], up = liftPose(c);
       const hand = c.slot.x < 0 && hands.L ? hands.L : hands.R;
-      reach(hand, c.slot.clone().add(new THREE.Vector3(0, -0.06, 0.12)), 200).then(() => {
+      reach(hand, c.slot.clone().add(new THREE.Vector3(0, -0.04, 0.14)), 200).then(() => {
         if (selected !== k) return handHome(hand);
-        moveCard(c, pose.pos, pose.quat, 320, 0.04);
-        const handTo = pose.pos.clone().add(new THREE.Vector3(hand.sd * 0.16, -0.17, 0.12));
-        reach(hand, handTo, 320);
+        moveCard(c, up.pos, up.quat, 300, 0.03);
+        reach(hand, up.pos.clone().add(new THREE.Vector3(hand.sd * 0.1, -0.12, 0.06)), 300);
       });
     },
     // After answering: the card you played goes down, the right one glows green, a wrong one red.
     reveal(correct, picked) {
       dealt = false;
-      const center = new THREE.Vector3(0, 0.83, 0.25), flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-      if (picked >= 0) moveCard(cards[picked], center, flat, 300, 0.1);
+      if (picked >= 0) { const up = liftPose(cards[picked], 0.45); moveCard(cards[picked], up.pos, up.quat, 300, 0.04); }
       handHome(hands.L); handHome(hands.R);
       cards.forEach((c, i) => {
         if (i !== picked && i !== correct) c.frontMat.opacity = 0.45;

@@ -959,10 +959,11 @@
       if (view !== 'run' || run.phase !== 'q' || locked) return;
       const t = timeLeft();
       fill.style.transform = `scaleX(${t / timeFor(run)})`;
+      box.style.setProperty('--p', (t / timeFor(run)).toFixed(4));
       const sec = Math.ceil(t);
       const frozen = run.cur.frozenLeft != null;
       // Only touch the text and colours when they change, not every frame.
-      const label = frozen ? `❄️ ${sec}s frozen` : `${sec}s`;
+      const label = frozen ? (document.body.classList.contains('cards-on') ? `❄️${sec}` : `❄️ ${sec}s frozen`) : document.body.classList.contains('cards-on') ? `${sec}` : `${sec}s`;
       if (label !== lastLabel) {
         lastLabel = label;
         num.textContent = label;

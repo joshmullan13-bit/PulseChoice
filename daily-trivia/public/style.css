@@ -1005,3 +1005,33 @@ body.cards-on .timer-num { font-size: 15px; }
 .tomorrow .chip.hot { border-color: #ff8a3d66; color: #ffb27a; }
 .next-row:has(.tomorrow) { flex-wrap: wrap; }
 .next-row .tomorrow { width: 100%; justify-content: center; }
+
+/* ---------- At the table: a minimal HUD, like a first-person game ----------
+   Score top left, a round countdown in the middle, your combo top right; the host's face stays clear. */
+body.cards-on .screen { position: relative; }
+body.cards-on .pips { gap: 3px; margin-bottom: 2px; }
+body.cards-on .pip { height: 4px; }
+body.cards-on .hud-row { display: flex; justify-content: space-between; align-items: center; min-height: 56px; margin: 2px 0 0; }
+body.cards-on .score { display: flex; flex-direction: column; line-height: 1; text-shadow: 0 2px 8px #000c; }
+body.cards-on .score span { font-size: 10px; letter-spacing: .18em; }
+body.cards-on .score b { font-size: 24px; }
+body.cards-on .combo { font-size: 12px; padding: 6px 10px; text-shadow: none; }
+body.cards-on .timer { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: 58px; height: 58px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(8, 10, 18, .82) 58%, rgba(8, 10, 18, .55) 60%); overflow: visible; box-shadow: 0 6px 20px #0009; --tc: var(--right); }
+body.cards-on .timer::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--tc) calc(var(--p, 1) * 360deg), rgba(255, 255, 255, .08) 0);
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%); mask: radial-gradient(circle, transparent 60%, #000 62%); }
+body.cards-on .timer.warn { --tc: var(--accent); }
+body.cards-on .timer.danger { --tc: var(--wrong); }
+body.cards-on .timer.frozen { --tc: var(--ice); }
+body.cards-on .timer-fill { display: none; }
+body.cards-on .timer-num { font-size: 22px; font-family: Inter, sans-serif; font-weight: 800; color: #fff; }
+body.cards-on .timer.frozen .timer-num { font-size: 15px; }
+body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
+@keyframes tpulse { to { transform: translateX(-50%) scale(1.08); } }
+@media (min-aspect-ratio: 1/1) {
+  /* Landscape screens: the round timer sits to the right, clear of the host's face. */
+  body.cards-on .timer { left: auto; right: 96px; transform: none; top: 8px; }
+  body.cards-on .timer.danger { animation: tpulse-r .5s infinite alternate; }
+  @keyframes tpulse-r { to { transform: scale(1.08); } }
+}
