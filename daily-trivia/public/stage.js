@@ -123,9 +123,17 @@ function start() {
     cord.position.y = 1.6;
     lamp.add(shade, inside, bulb, cord);
   }
-  const lampLight = new THREE.PointLight(0xffc98a, 0, 4.5, 1.6);
+  // A real spotlight pointing down at the felt, casting soft shadows of the cards, your hands and the board.
+  const lampLight = new THREE.SpotLight(0xffc98a, 0, 5, 1.05, 0.85, 1.4);
   lampLight.position.y = -0.12;
+  lampLight.castShadow = true;
+  lampLight.shadow.mapSize.set(1024, 1024);
+  lampLight.shadow.bias = -0.0004;
+  lampLight.shadow.radius = 4;
+  lampLight.shadow.camera.near = 0.3; lampLight.shadow.camera.far = 4;
   lamp.add(lampLight);
+  lamp.add(lampLight.target);
+  lampLight.target.position.set(0, -1.75, 0.25);
   lamp.position.set(0, 2.5, -0.6);
   lamp.visible = false;
   scene.add(lamp);
@@ -505,7 +513,7 @@ function start() {
   const fpSkin = new THREE.MeshStandardMaterial({ color: 0xd9a383, roughness: 0.6, emissive: 0x3a1408, emissiveIntensity: 0.05 });
   function makeHandFP(sd) {
     const g = new THREE.Group();
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.2;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.09, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.15;
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.03, 16), shirtMat); cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.09;
     const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.06, 12), fpSkin); wrist.rotation.x = Math.PI / 2; wrist.position.z = 0.055;
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), fpSkin); palm.scale.set(1, 0.42, 1.15); palm.position.z = -0.01;
@@ -540,7 +548,7 @@ function start() {
   // at his chest, the four cards on the felt between you, your hands resting at the bottom of the view.
   const SEAT = {
     portrait: { pos: [0, 1.36, 0.72], look: [0, 1.27, -1.2], fov: 68, board: [0, 1.17, -0.82, 0.5], cardScale: 0.74,
-      xs: [-0.145, 0.145, -0.145, 0.145], zs: [-0.6, -0.6, -0.26, -0.26], ys: [0.84, 0.84, 0.83, 0.83], tilt: -1.12, hands: [0.36, 0.86, -0.4] },
+      xs: [-0.145, 0.145, -0.145, 0.145], zs: [-0.6, -0.6, -0.26, -0.26], ys: [0.84, 0.84, 0.83, 0.83], tilt: -1.12, hands: [0.42, 0.86, -0.46] },
     landscape: { pos: [0, 1.42, 1.0], look: [0, 1.22, -1.2], fov: 50, board: [0, 1.22, -0.86, 0.56], cardScale: 0.8,
       xs: [-0.48, -0.16, 0.16, 0.48], zs: [-0.4, -0.4, -0.4, -0.4], ys: [0.84, 0.84, 0.84, 0.84], tilt: -1.1, hands: [0.8, 0.86, -0.3] },
   };
@@ -696,7 +704,7 @@ function start() {
     scene.add(beam, head);
     return { beam, mat, phase: i * 1.7 + (i % 2) * 0.6, x };
   });
-  let tension = 0, tensionWant = 0, flashBeams = 0;
+  let tension = 0, tensionWant = 0, flashBeams = 0, jolt = 0;
 
   // ---------------------------------------------------------------- The room
   // The game is played in a room: a rough stone wall with a big TV (showing the show's graphics) above a
@@ -940,7 +948,7 @@ function start() {
   function lighten() {
     if (fx.bloom && composer) { fx.bloom = false; return true; }
     if (fx.shadows) {
-      fx.shadows = false; renderer.shadowMap.enabled = false; spot.castShadow = false;
+      fx.shadows = false; renderer.shadowMap.enabled = false; spot.castShadow = false; lampLight.castShadow = false;
       scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
       return true;
     }
@@ -1037,7 +1045,7 @@ function start() {
 
     holo.visible = !seated && !santa; // the floating ring is for the simple host only
     lamp.visible = seated;
-    lampLight.intensity += ((seated ? 3.2 : 0) - lampLight.intensity) * damp(0.05, dt);
+    lampLight.intensity += ((seated ? 9 * (1 - 0.35 * tension) : 0) - lampLight.intensity) * damp(0.05, dt);
     lamp.rotation.z = Math.sin(t * 0.7) * 0.012; // it sways, just a little
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
     holo.rotation.z = t * 0.5;
@@ -1121,6 +1129,7 @@ function start() {
     if (!walking) {
       if (seated) {
         camWant.copy(seat.pos); camWant.x += Math.sin(t * 0.5) * 0.012; camWant.y += Math.sin(t * 0.9) * 0.008;
+        camWant.lerp(seat.look, 0.07 * tension); // you lean in for the "final answer?" moment
         lookWant.copy(seat.look); lookWant.x += Math.sin(t * 0.37) * 0.02;
       } else {
         const push = moodName === 'final' ? 0.45 : moodName === 'question' || moodName === 'survival' ? 0.15 : moodName === 'done' ? -0.1 : 0;
@@ -1140,6 +1149,7 @@ function start() {
       else camera.clearViewOffset();
     }
     camera.position.copy(camPos);
+    if (jolt > 0) { camera.position.x += (Math.random() - 0.5) * 0.024 * jolt; camera.position.y += (Math.random() - 0.5) * 0.016 * jolt; jolt = Math.max(0, jolt - dt * 3.5); }
     camera.lookAt(camLook);
     // Cards: the one you're looking at bobs gently; glows pulse after the reveal.
     cards.forEach((c, i) => { if (c.glowMat.opacity > 0) c.glowMat.opacity = 0.55 + Math.sin(t * 6 + i) * 0.2; });
@@ -1299,7 +1309,7 @@ function start() {
     quality(level) {
       const high = level !== 'low';
       fx.bloom = high;
-      if (high !== fx.shadows) { fx.shadows = high; renderer.shadowMap.enabled = high; spot.castShadow = high; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+      if (high !== fx.shadows) { fx.shadows = high; renderer.shadowMap.enabled = high; spot.castShadow = high; lampLight.castShadow = high; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
     },
     // Fly in from high above the studio (opening titles).
     swoop() { if (seated || reduceMotion()) return; camPos.set(camBase.pos.x + 1.5, camBase.pos.y + 3.2, camBase.pos.z + 7); camLook.copy(camBase.look); },
@@ -1331,6 +1341,7 @@ function start() {
     },
     // After answering: the card you played goes down, the right one glows green, a wrong one red.
     reveal(correct, picked) {
+      if (picked !== correct) jolt = 1; // you flinch
       dealt = false;
       if (picked >= 0) { const up = liftPose(cards[picked], 0.45); moveCard(cards[picked], up.pos, up.quat, 300, 0.04); }
       handHome(hands.L); handHome(hands.R);

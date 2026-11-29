@@ -3105,7 +3105,8 @@
   // A taste of tomorrow's show, so there's something to come back for.
   function tomorrowHTML() {
     const names = [...new Set((dailyTwists(today + 1) || []).filter(Boolean).map((r) => r[0]))];
-    const bits = names.concat(TW.goldenSlot(today + 1) >= 0 ? ['★ Golden ×3'] : []);
+    const bits = names.concat(TW.goldenSlot(today + 1) >= 0 ? ['★ Golden ×3'] : [])
+      .concat(state.stats.lastPlayedDay === today ? [`🎁 Box +${Math.min(14, state.stats.cur) * 5}%`] : []);
     const streak = state.stats.lastPlayedDay === today && state.stats.cur > 0 ? `🔥 Day ${state.stats.cur + 1} of your streak` : '';
     if (!bits.length && !streak) return '';
     return `<div class="tomorrow"><span class="tomorrow-label">Tomorrow</span>${streak ? `<span class="chip hot">${streak}</span>` : ''}${bits.map((b) => `<span class="chip">${esc(b)}</span>`).join('')}</div>`;
@@ -3187,16 +3188,21 @@
     if (!state.box || state.box.day !== today) state.box = { day: today, free: null, gold: null };
     return state.box;
   }
+  // Your streak powers the box: every day in a row (up to 14) makes rare prizes likelier and XP bigger.
+  const streakBoost = () => Math.min(14, Math.max(0, (state.stats.cur || 0) - 1));
+  const boostPct = () => streakBoost() * 5;
   function rollPrize(gold) {
-    const m = myBacks(), r = Math.random();
+    const m = myBacks(), r = Math.random(), k = streakBoost();
     const boxOnly = BACKS.filter((b) => b.how === 'box' && !m.owned.includes(b.id));
-    const odds = gold ? { jackpot: 0.08, back: 0.25, shield: 0.15, big: 0.3 } : { jackpot: 0.03, back: 0.12, shield: 0.1, big: 0.2 };
+    const base = gold ? { jackpot: 0.08, back: 0.25, shield: 0.15, big: 0.3 } : { jackpot: 0.03, back: 0.12, shield: 0.1, big: 0.2 };
+    const odds = { jackpot: base.jackpot * (1 + k * 0.1), back: base.back * (1 + k * 0.06), shield: base.shield + k * 0.004, big: base.big * (1 + k * 0.05) };
+    const more = (xp) => Math.round(xp * (1 + k * 0.05) / 10) * 10;
     let edge = odds.jackpot;
     if (r < edge) return { kind: 'xp', xp: 1000, jackpot: true };
     if (r < (edge += odds.back)) return boxOnly.length ? { kind: 'back', id: boxOnly[Math.floor(Math.random() * boxOnly.length)].id } : { kind: 'xp', xp: 300 };
     if (r < (edge += odds.shield)) return state.stats.shields < 2 ? { kind: 'shield' } : { kind: 'xp', xp: 200 };
-    if (r < (edge += odds.big)) return { kind: 'xp', xp: gold ? 400 : 250 };
-    return { kind: 'xp', xp: gold ? 150 + Math.round(Math.random() * 15) * 10 : 50 + Math.round(Math.random() * 10) * 10 };
+    if (r < (edge += odds.big)) return { kind: 'xp', xp: more(gold ? 400 : 250) };
+    return { kind: 'xp', xp: more(gold ? 150 + Math.round(Math.random() * 15) * 10 : 50 + Math.round(Math.random() * 10) * 10) };
   }
   function prizeText(p) {
     if (p.kind === 'back') { const b = BACKS.find((x) => x.id === p.id); return { big: 'New card design!', small: b ? b.name : '', icon: '🃏' }; }
@@ -3214,7 +3220,9 @@
         <div><b>${gold ? 'Gold box' : 'Prize box'}</b><small>${locked ? 'Unlimited players open this one too' : 'Tap to open'}</small></div>
         ${locked ? `<em>${icon('lock')}</em>` : '<em class="open-tag">Open</em>'}</button>`;
     };
+    const bonus = boostPct();
     return `<div class="box-card" id="box-card"><div class="box-head"><span>Today's prizes</span><button class="link-btn" id="btn-collection">Collection ${BACKS.filter(backUnlocked).length}/${BACKS.length}</button></div>
+      <div class="box-bonus ${bonus ? 'on' : ''}">${bonus ? `🔥 Day ${state.stats.cur} streak bonus: <b>+${bonus}% better prizes</b>` : 'Play again tomorrow to start a streak bonus: better prizes every day in a row'}</div>
       ${one(false)}${one(true)}</div>`;
   }
   function bindBox() {

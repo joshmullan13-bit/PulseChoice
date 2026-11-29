@@ -1035,3 +1035,6 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
   body.cards-on .timer.danger { animation: tpulse-r .5s infinite alternate; }
   @keyframes tpulse-r { to { transform: scale(1.08); } }
 }
+.box-bonus { font-size: 12.5px; color: var(--muted); padding: 2px 2px 0; }
+.box-bonus.on { color: #ffb27a; }
+.box-bonus b { color: #ffd2a8; }
