@@ -3,7 +3,7 @@
 
   // ---------- Settings (edit config.js, not this file) ----------
   const CFG = Object.assign({
-    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', price: '£3.99/month', shareUrl: '',
+    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', portalLink: '', price: '£3.99/month', shareUrl: '',
     supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js',
   }, window.TENFOLD_CONFIG || {});
   const PAYMENT_LINK = CFG.paymentLink;
@@ -13,8 +13,6 @@
   // SHA-256 hashes of unlock codes. Only the hashes live in the app, not the codes.
   const CODE_HASHES = {
     '4d6442488030c1af8092eb9aaf6b45792e78c22a40958b37919efb67463939c9': 'owner',
-    '6fa052d0a82076f392f73d92145631ec0126bfa1ac602f5f8f36d78cdd6718bf': 'subscriber',
-    'd2cf92ac53c7e83e22b9f79ba78b6f11bcf2e1758cf591acb097e5ac1c0ed20b': 'friend', // free trial code to share with friends
   };
 
   // ---------- Game constants ----------
@@ -31,7 +29,7 @@
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
   const MODE_LABEL = { typeit: 'Type It', quick: 'Quick Ten', category: 'Topic', survival: 'Survival', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz' };
-  const VIEW_LABEL = { board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
+  const VIEW_LABEL = { owner: 'Your stats', board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
   const BADGES = [
     ['first', '🌱', 'First steps', 'Finish your first daily ten'],
     ['streak3', '🔥', 'Warming up', 'Play 3 days in a row'],
@@ -140,7 +138,7 @@
 
   // ---------- Persistence ----------
   const defaults = () => ({
-    settings: { sound: true, haptics: true, light: false, music: true, voice: true, cinema: true },
+    settings: { sound: true, haptics: true, light: false, music: true, voice: true, cinema: true, stats: true },
     stats: {
       played: 0, total: 0, best: 0, cur: 0, max: 0, xp: 0, shields: 0, lastPlayedDay: null, checkedDay: null, history: [],
       rounds: 0, bestQuick: 0, bestSurvival: 0, answered: 0, right: 0, flagsRight: 0,
@@ -176,8 +174,10 @@
   }
   const dailyRun = () => Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro', qs: dailyTwists(today) });
   if (!state.run || state.run.day !== today || !state.run.ids) state.run = dailyRun();
-  // Unlimited: an owner/subscriber code, or a 24-hour free day won at the Survival table.
-  const isPremium = () => !!state.premium && (!state.premium.until || state.premium.until > Date.now());
+  // Unlimited: a paid subscription (the server's word, kept here for offline play), the owner code,
+  // or a 24-hour free day won at the Survival table.
+  const paidUp = () => !!state.paid && (!state.paid.until || state.paid.until + 864e5 > Date.now());
+  const isPremium = () => paidUp() || (!!state.premium && (!state.premium.until || state.premium.until > Date.now()));
   const FREE_DAY_TARGET = 30;
 
   let run = state.run;
@@ -705,6 +705,7 @@
     if (view === 'cats') return renderCats();
     if (view === 'board') return renderBoard();
     if (view === 'connect') return renderConnect();
+    if (view === 'owner') return renderOwner();
     if (SOCIAL_VIEWS[view]) return SOCIAL_VIEWS[view]();
     if (run.status === 'intro') return renderIntro();
     if (run.status === 'done') return renderDone(false);
@@ -721,6 +722,7 @@
     return renderQuestion();
   }
   function go(newView, newRun) {
+    if (['rare', 'rush', 'word'].includes(newView) && view !== newView && isPremium()) track('mode_start', { mode: newView });
     view = newView;
     if (newRun) run = newRun;
     render();
@@ -1331,6 +1333,7 @@
     st.xp += r.xp;
     r.leveledUp = levelInfo(st.xp).lvl > lvlBefore;
     if (FREE_MODES.includes(r.mode)) afterSpecial(r, correct);
+    track(r.mode === 'daily' ? 'daily_finish' : 'round_end', { mode: r.mode, score: r.score, right: correct });
     missionEvent('rounds2');
     if (r.score >= 6000) missionEvent('score6k');
     if (!r.usedLifeline && r.mode !== 'survival') missionEvent('nolife');
@@ -1434,6 +1437,7 @@
         <div class="share-row"><button class="share-btn" id="btn-share">${icon('share')} Share score</button>
           ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge friends</button>` : ''}</div>
         <div class="next-row"><div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div></div>
+        ${daily ? installHTML() : ''}
         ${daily ? keepPlaying : ''}
         ${gamesRailHTML()}
         ${daily ? missionsHTML() : ''}
@@ -1453,6 +1457,7 @@
     $('btn-hub').addEventListener('click', () => go(special ? 'run' : 'hub', special ? state.run : undefined));
     if ($('special-card')) renderSpecialCard(r, fresh);
     bindGamesRail();
+    bindInstall();
     if (fresh) requestAnimationFrame(() => setTimeout(() => { const f = $('ring-fg'); if (f) f.style.strokeDashoffset = 100 - ringPct; }, 120));
     if (!daily) {
       $('btn-again').addEventListener('click', () => (r.mode === 'duel' ? newDuel() : r.mode === 'advent' ? go('advent')
@@ -1556,6 +1561,7 @@
     else if (mode === 'typeit') ids = typeIds();
     else if (mode === 'category') { ids = categoryIds(cat); extra.cat = cat; extra.catName = IDX.cats[cat]; }
     state.extra = newRun(mode, ids, extra);
+    track('mode_start', { mode });
     view = 'run';
     run = state.extra;
     stage('seat', true, true);
@@ -1626,16 +1632,19 @@
         online.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
           auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tenfold-auth' },
         });
+        online.sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') recovering = true; });
         const { data } = await withTimeout(online.sb.auth.getSession(), 10000);
         if (!data.session) {
           const { error } = await withTimeout(online.sb.auth.signInAnonymously(), 12000);
           if (error) throw error;
         }
-        online.me = await call('get_me');
+        online.me = applyMe(await call('get_me'));
         await refreshAccount();
         if (account && online.me && online.me.progress) mergeProgress(online.me.progress);
         if (online.me && online.me.hidden) setTimeout(() => { toast('Other players reported your leaderboard name. Please pick a new one.', 3600); askName(); }, 900);
         renderNameSetting();
+        if (recovering) { recovering = false; setTimeout(() => openAccount('reset'), 400); }
+        flushTrack();
         return true;
       })().catch((e) => { online.ready = null; throw e; });
     }
@@ -1665,6 +1674,7 @@
 
   async function startDaily() {
     sfx('tick');
+    track('daily_start');
     stage('seat', true, true);
     if (ONLINE && !run.offline) {
       const btn = $('btn-start');
@@ -1925,6 +1935,7 @@
     Music.festive = mode === 'advent' || isXmas();
     stage('season', mode === 'advent' || isXmas() ? 'xmas' : null);
     state.extra = newRun(mode, ids, Object.assign({ free: true }, extra));
+    track('mode_start', { mode });
     view = 'run';
     run = state.extra;
     sfx('tick');
@@ -2139,6 +2150,7 @@
     return state.missions;
   }
   function missionEvent(id, n = 1) {
+    if (id === 'share') track('share', { mode: run && run.mode });
     const m = missionsToday();
     if (!m.ids.includes(id)) return;
     const goal = MISSIONS[id][2], before = m.prog[id] || 0;
@@ -2700,25 +2712,50 @@
     renderHeader();
   }
 
-  let acctMode = 'signup';
-  function openAccount(mode) {
+  let acctMode = 'signup', acctNote = '', wantCheckout = false, recovering = /type=recovery/.test(location.hash);
+  function openAccount(mode, note) {
     acctMode = mode;
+    acctNote = note || '';
+    if (!note) wantCheckout = false;
     hideModals();
     $('acct-error').textContent = '';
     renderAcctMode();
     $('modal-account').hidden = false;
   }
   function renderAcctMode() {
-    const up = acctMode === 'signup';
+    const up = acctMode === 'signup', reset = acctMode === 'reset';
     document.querySelectorAll('[data-acct]').forEach((b) => {
       b.classList.toggle('on', b.dataset.acct === acctMode);
       b.setAttribute('aria-selected', b.dataset.acct === acctMode);
     });
-    $('acct-submit').textContent = up ? 'Create account' : 'Sign in';
-    $('acct-pass').setAttribute('autocomplete', up ? 'new-password' : 'current-password');
-    $('acct-help').textContent = up
+    document.querySelector('.acct-tabs').hidden = reset;
+    $('acct-email').hidden = reset;
+    $('acct-email').required = !reset;
+    $('acct-forgot').hidden = acctMode !== 'signin';
+    $('acct-submit').textContent = up ? 'Create account' : reset ? 'Save new password' : 'Sign in';
+    $('acct-pass').setAttribute('autocomplete', up || reset ? 'new-password' : 'current-password');
+    $('acct-pass').placeholder = reset ? 'New password (at least 6 characters)' : 'Password (at least 6 characters)';
+    $('acct-help').textContent = acctNote || (up
       ? 'Keep your name, streak, badges and scores on any device. Everything you have now comes with you.'
-      : 'Sign in to bring your name and progress to this device.';
+      : reset ? 'Pick a new password for your account.'
+      : 'Sign in to bring your name, progress and Unlimited to this device.');
+  }
+  // Forgotten password: Supabase emails a link back to the game, which opens the "new password" form.
+  async function forgotPassword() {
+    const email = $('acct-email').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('acct-error').textContent = 'Type your email above first.'; return; }
+    $('acct-forgot').disabled = true;
+    try {
+      await initOnline();
+      const { error } = await online.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      if (error) throw error;
+      $('acct-error').textContent = '';
+      $('acct-help').textContent = `If ${email} has an account, a reset link is on its way. Open it on this device.`;
+    } catch (err) {
+      $('acct-error').textContent = authMessage(err);
+    } finally {
+      $('acct-forgot').disabled = false;
+    }
   }
   function authMessage(err) {
     const m = (err && (err.message || err.msg)) || '';
@@ -2739,7 +2776,12 @@
     try {
       await initOnline();
       const auth = online.sb.auth;
-      if (acctMode === 'signup') {
+      if (acctMode === 'reset') {
+        const { error } = await auth.updateUser({ password });
+        if (error) throw error;
+        await refreshAccount();
+        toast('Password changed. You are signed in.', 2600);
+      } else if (acctMode === 'signup') {
         if (!online.me) {
           // A leaderboard name comes first, so the account has somewhere to keep progress.
           $('modal-account').hidden = true;
@@ -2758,7 +2800,7 @@
       } else {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
-        online.me = await call('get_me');
+        online.me = applyMe(await call('get_me'));
         await refreshAccount();
         if (online.me && online.me.progress) mergeProgress(online.me.progress);
         if (online.me) call('save_progress', { p_progress: progressSnapshot() }).catch(() => {});
@@ -2767,6 +2809,8 @@
       }
       $('modal-account').hidden = true;
       $('acct-pass').value = '';
+      track(acctMode === 'signup' ? 'signup' : acctMode === 'reset' ? 'password_reset' : 'signin');
+      if (wantCheckout) { wantCheckout = false; if (isPremium()) toast('You already have Unlimited on this account 🎉', 3000); else startCheckout(); }
       if (!(view === 'run' && run.status === 'playing')) render();
     } catch (err) {
       $('acct-error').textContent = authMessage(err);
@@ -2865,21 +2909,251 @@
     $('set-music').checked = state.settings.music;
     $('set-voice').checked = state.settings.voice;
     $('set-cinema').checked = state.settings.cinema;
+    $('set-stats').checked = state.settings.stats;
   }
 
   // ---------- Unlimited: paywall and unlock codes ----------
   function openPaywall(what) {
+    track('paywall', { what: what || null });
     hideModals();
     $('pay-reason').textContent = what ? `${what} is part of TenFold Unlimited.` : 'Your daily ten stays free. Everything else is Unlimited.';
     $('pay-price').textContent = PRICE;
     $('pay-count').textContent = fmt(IDX.n);
     $('modal-pay').hidden = false;
   }
+  // Subscribing: you need an account first (so Unlimited follows you to every device), then it's
+  // Stripe's checkout. Stripe tells our server (the stripe-webhook function) and get_me() unlocks it.
+  async function startCheckout() {
+    if (!PAYMENT_LINK || !ONLINE) { toast("Subscriptions aren't open yet. Check back soon!", 2600); return; }
+    const btn = $('btn-subscribe');
+    btn.disabled = true;
+    try {
+      await initOnline();
+      if (!account) {
+        wantCheckout = true;
+        openAccount('signup', 'First, a free account, so Unlimited works on every phone and computer you sign in on. Already have one? Tap "Sign in".');
+        return;
+      }
+      const { data } = await online.sb.auth.getUser();
+      const u = new URL(PAYMENT_LINK);
+      u.searchParams.set('client_reference_id', data.user.id);
+      u.searchParams.set('prefilled_email', account.email);
+      track('checkout');
+      try { localStorage.setItem('tf:paying', String(Date.now())); } catch { /* ignore */ }
+      // Give the stats a moment to send before the page leaves for Stripe.
+      for (let k = 0; k < 15 && trackQ.length; k++) { flushTrack(); await new Promise((res) => setTimeout(res, 100)); }
+      location.href = u.toString();
+    } catch {
+      toast("Couldn't connect. Check your connection and try again.", 2800);
+    } finally {
+      btn.disabled = false;
+    }
+  }
   function subscribe(e) {
-    // With a payment link set, the button is a real link and opens checkout in a new tab.
-    if (PAYMENT_LINK) return;
     e.preventDefault();
-    toast("Subscriptions aren't open yet. Check back soon!", 2600);
+    startCheckout();
+  }
+  // Read the player's paid Unlimited and owner flag from get_me(). Returns the player (or null
+  // when they have no leaderboard name yet).
+  function applyMe(me) {
+    if (!me) { if (state.paid) { state.paid = null; save(); renderPremium(); } return null; }
+    const was = paidUp(), u = me.unlimited;
+    state.paid = u ? { until: u.until || null, cancelling: !!u.cancelling, status: u.status } : null;
+    state.isOwner = !!me.owner;
+    save();
+    renderPremium();
+    $('owner-row').hidden = !state.isOwner;
+    if (!was && paidUp()) welcomeUnlimited();
+    return me.name ? me : null;
+  }
+  function welcomeUnlimited() {
+    try { localStorage.removeItem('tf:paying'); } catch { /* ignore */ }
+    track('subscribed');
+    hideModals();
+    toast('∞ Welcome to Unlimited! Every game is open.', 3600);
+    sfx('badge');
+    confetti();
+    stage('celebrate');
+    if (view !== 'run' || run.status !== 'playing') render();
+  }
+  // Back from Stripe (?paid=1), or back in the app after paying in a browser tab: ask the server.
+  async function checkPaid(fromLink) {
+    for (let k = 0; k < (fromLink ? 12 : 3); k++) {
+      try {
+        await initOnline();
+        applyMe(await call('get_me'));
+        if (paidUp()) return;
+      } catch { /* try again */ }
+      await new Promise((res) => setTimeout(res, 2500));
+    }
+    if (fromLink) toast('Payment received. If Unlimited hasn\'t switched on in a minute, sign in with the email you paid with (Settings, Account).', 7000);
+  }
+  function paidReturn() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch { return; }
+    if (!q.has('paid')) return;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* ignore */ }
+    if (!ONLINE) return;
+    toast('Payment received! Switching on Unlimited…', 3000);
+    checkPaid(true);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || paidUp()) return;
+    let t = 0;
+    try { t = +localStorage.getItem('tf:paying') || 0; } catch { /* ignore */ }
+    if (t && Date.now() - t < 2 * 3600e3) checkPaid(false);
+  });
+  function manageSubscription() {
+    if (!CFG.portalLink) { toast('To change or cancel, email us from the address you subscribed with.', 4000); return; }
+    const u = new URL(CFG.portalLink);
+    if (account) u.searchParams.set('prefilled_email', account.email);
+    window.open(u.toString(), '_blank', 'noopener');
+  }
+
+  // ---------- Deleting your data ----------
+  function openDelete() {
+    hideModals();
+    $('del-input').value = '';
+    $('del-error').textContent = '';
+    $('modal-delete').hidden = false;
+  }
+  async function deleteEverything(e) {
+    e.preventDefault();
+    if ($('del-input').value.trim().toUpperCase() !== 'DELETE') { $('del-error').textContent = 'Type DELETE to confirm.'; return; }
+    const btn = $('del-submit');
+    btn.disabled = true;
+    try {
+      if (ONLINE) {
+        await initOnline();
+        await call('delete_my_account');
+        try { await online.sb.auth.signOut(); } catch { /* the account is gone anyway */ }
+      }
+      try { localStorage.clear(); sessionStorage.clear(); } catch { /* ignore */ }
+      $('modal-delete').hidden = true;
+      toast('Your TenFold account and data are deleted.', 3000);
+      setTimeout(() => location.replace(location.pathname), 1400);
+    } catch (err) {
+      $('del-error').textContent = err instanceof AppError ? err.message : "Couldn't connect. Check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---------- Usage stats ----------
+  // First-party only (our own Supabase): what was played and where new players came from, never
+  // names, emails or answers. Settings, "Usage stats" turns it off.
+  const SRC = (() => {
+    let s = null;
+    try {
+      const q = new URLSearchParams(location.search);
+      s = q.get('utm_source') || q.get('ref') || q.get('src')
+        || (q.get('beat') ? 'challenge' : q.get('duel') ? 'duel' : q.get('league') ? 'league' : null);
+      if (!s && document.referrer) {
+        const h = new URL(document.referrer).hostname.replace(/^www\./, '');
+        if (h && h !== location.hostname) s = h;
+      }
+      if (s) sessionStorage.setItem('tf:src', s); else s = sessionStorage.getItem('tf:src');
+    } catch { /* ignore */ }
+    return s ? String(s).toLowerCase().slice(0, 40) : null;
+  })();
+  const trackQ = [];
+  let trackBusy = false;
+  function track(name, props) {
+    if (!ONLINE || !state.settings.stats) return;
+    trackQ.push([name, props || null]);
+    if (trackQ.length > 40) trackQ.shift();
+    if (online.sb) flushTrack();
+  }
+  async function flushTrack() {
+    if (trackBusy || !trackQ.length || !online.sb) return;
+    trackBusy = true;
+    try {
+      while (trackQ.length) {
+        const [n, p] = trackQ[0];
+        const { error } = await withTimeout(online.sb.rpc('track', { p_name: n, p_props: p, p_src: SRC }), 8000);
+        if (error && !/^[0-9A-Z]{5}$|^PGRST/.test(error.code || '')) break; // network: keep it for later
+        trackQ.shift();
+      }
+    } catch { /* offline: try again later */ } finally { trackBusy = false; }
+  }
+  (() => {
+    let seen = null;
+    try { seen = localStorage.getItem('tf:visit'); localStorage.setItem('tf:visit', String(today)); } catch { /* ignore */ }
+    if (seen !== String(today)) {
+      track('visit', { app: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+        big: innerWidth >= 900, back: seen != null });
+    }
+    let errs = 0;
+    const report = (m, f, l) => { if (errs++ < 3) track('error', { m: String(m || '').slice(0, 160), f: String(f || '').split('/').pop().slice(0, 40), l: l || 0 }); };
+    window.addEventListener('error', (e) => report(e.message, e.filename, e.lineno));
+    window.addEventListener('unhandledrejection', (e) => report(e.reason && (e.reason.message || e.reason), 'promise', 0));
+    window.addEventListener('appinstalled', () => track('install'));
+  })();
+
+  // ---------- "Add to your home screen" ----------
+  // Shown under the daily ten's results to people playing in a browser tab. Chrome, Edge and Android
+  // can install straight away; on iPhone it shows how (Share, then Add to Home Screen).
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function installHTML() {
+    let later = 0;
+    try { later = +localStorage.getItem('tf:install-later') || 0; } catch { /* ignore */ }
+    if (isStandalone() || Date.now() < later || (!installEvt && !isIOS())) return '';
+    return `<div class="install-card" id="install-card"><div class="install-ico"><img src="icon-192.png" alt="" width="44" height="44" /></div>
+      <div class="install-txt"><b>Never miss a day</b><span>${installEvt ? 'Put TenFold on your home screen: one tap to tomorrow\'s ten.'
+        : 'Tap <em>Share</em> ' + icon('share') + ' then <em>Add to Home Screen</em> for one-tap access to tomorrow\'s ten.'}</span></div>
+      <div class="install-btns">${installEvt ? '<button class="small-btn" id="btn-install" type="button">Add</button>' : ''}
+        <button class="link-btn" id="btn-install-later" type="button" aria-label="Not now">Not now</button></div></div>`;
+  }
+  function bindInstall() {
+    if (!$('install-card')) return;
+    track('install_shown', { ios: isIOS() });
+    if ($('btn-install')) $('btn-install').addEventListener('click', async () => {
+      const e = installEvt; installEvt = null;
+      if (!e) return;
+      e.prompt();
+      try { const c = await e.userChoice; track('install_choice', { ok: c.outcome === 'accepted' }); } catch { /* ignore */ }
+      $('install-card') && $('install-card').remove();
+    });
+    $('btn-install-later').addEventListener('click', () => {
+      try { localStorage.setItem('tf:install-later', String(Date.now() + 10 * 864e5)); } catch { /* ignore */ }
+      $('install-card').remove();
+    });
+  }
+
+  // ---------- The owner's stats screen ----------
+  async function renderOwner() {
+    screen.innerHTML = `<section class="hub owner"><div class="eyebrow">Owner</div><h2 class="hub-title">How TenFold is doing</h2>
+      <div id="owner-body"><p class="lede">Loading…</p></div></section>`;
+    let d;
+    try { await initOnline(); d = await call('owner_stats'); } catch (err) {
+      $('owner-body').innerHTML = `<p class="lede">${esc(errText(err))}</p>`;
+      return;
+    }
+    if (view !== 'owner' || !$('owner-body')) return;
+    const n = (x) => fmt(x || 0);
+    const days = d.days || [], t = (k) => days.reduce((a, x) => a + (x[k] || 0), 0);
+    const ret = d.retention || {};
+    $('owner-body').innerHTML = `
+      <div class="owner-kpis">
+        <div><b>${n(d.players_total)}</b><span>Players with a name</span></div>
+        <div><b>${n(d.subscribers)}</b><span>Paying subscribers</span></div>
+        <div><b>${ret.cohort ? ret.d1 + '%' : '–'}</b><span>Come back next day</span></div>
+        <div><b>${ret.cohort ? ret.d7 + '%' : '–'}</b><span>Back a week later</span></div>
+      </div>
+      <p class="fine">Last 14 days: ${n(t('new'))} new players, ${n(t('shares'))} shares, ${n(t('checkout'))} checkouts started, ${n(t('subs'))} new subscribers.
+        Retention is for players who arrived 8 to 37 days ago (${n(ret.cohort)}).</p>
+      <div class="owner-scroll"><table class="owner-table">
+        <thead><tr><th>Day</th><th>Players</th><th>New</th><th>Daily ten</th><th>Other games</th><th>Shares</th><th>Paywall</th><th>Checkout</th><th>Subs</th></tr></thead>
+        <tbody>${days.map((x) => `<tr><td>${esc(x.day)}</td><td>${n(x.players)}</td><td>${n(x.new)}</td><td>${n(x.daily)}</td><td>${n(x.extra)}</td><td>${n(x.shares)}</td><td>${n(x.paywall)}</td><td>${n(x.checkout)}</td><td>${n(x.subs)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <h3 class="owner-h">Where new players came from (30 days)</h3>
+      ${(d.sources || []).length ? `<div class="owner-scroll"><table class="owner-table"><thead><tr><th>Source</th><th>New players</th><th>Back next day</th></tr></thead>
+        <tbody>${d.sources.map((x) => `<tr><td>${esc(x.src)}</td><td>${n(x.n)}</td><td>${x.back_next_day == null ? '–' : x.back_next_day + '%'}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="fine">No visits yet.</p>'}
+      <p class="fine">Tag your links so you know which posts and ads work: <code>${esc(SITE)}/?utm_source=tiktok</code>, <code>?utm_source=insta-ad1</code> and so on.</p>`;
   }
   async function sha256(text) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -2902,13 +3176,19 @@
     return true;
   }
   function renderPremium() {
-    const p = state.premium;
+    const p = state.premium, paid = paidUp();
     const on = isPremium();
     const hrs = p && p.until ? Math.max(1, Math.round((p.until - Date.now()) / 3600000)) : 0;
+    const date = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
     $('premium-status').textContent = !on ? `Free plan · Unlimited is ${PRICE}`
+      : paid ? (state.paid.cancelling && state.paid.until ? `∞ Unlimited until ${date(state.paid.until)} (cancelled, won't renew)`
+        : state.paid.status === 'past_due' ? '∞ Unlimited is on, but your last payment failed. Check your card in Manage subscription.'
+        : '∞ Unlimited is on. Thanks for subscribing!')
       : p.role === 'owner' ? '👑 Owner: Unlimited is on'
       : p.until ? `🎉 Free day of Unlimited: ${hrs} hour${hrs === 1 ? '' : 's'} left` : '∞ Unlimited is on';
-    $('code-row').hidden = on && !p.until;
+    $('code-row').hidden = on && (paid || !p.until);
+    $('btn-manage').hidden = !paid;
+    $('btn-restore').hidden = on || !ONLINE || !!account;
   }
 
   // ---------- Events ----------
@@ -2940,8 +3220,14 @@
     state.settings[k] = e.target.checked; save(); applySettings();
   }));
   $('btn-copy-reports').addEventListener('click', copyReports);
-  if (PAYMENT_LINK) $('btn-subscribe').href = PAYMENT_LINK;
   $('btn-subscribe').addEventListener('click', subscribe);
+  $('btn-manage').addEventListener('click', manageSubscription);
+  $('btn-restore').addEventListener('click', () => openAccount('signin', 'Sign in with the email you subscribed with and Unlimited comes back on this device.'));
+  $('acct-forgot').addEventListener('click', forgotPassword);
+  $('btn-delete').addEventListener('click', openDelete);
+  $('del-form').addEventListener('submit', deleteEverything);
+  $('btn-owner').addEventListener('click', () => { hideModals(); go('owner'); });
+  $('set-stats').addEventListener('change', (e) => { state.settings.stats = e.target.checked; save(); if (!e.target.checked) trackQ.length = 0; });
   $('btn-have-code').addEventListener('click', () => { hideModals(); $('modal-settings').hidden = false; $('code-input').focus(); });
   $('code-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3003,6 +3289,8 @@
   }
   redeemFromHash();
   window.addEventListener('hashchange', redeemFromHash);
+  paidReturn();
+  $('owner-row').hidden = !state.isOwner;
   renderNameSetting();
   renderAccount();
   // Pick an unfinished Unlimited round back up after a reload.

@@ -860,3 +860,36 @@ body.stage-on .mode-screen { background: color-mix(in srgb, var(--bg) 70%, trans
 .done { gap: 16px; }
 .done .summary div { border-radius: 16px; }
 .rail-head .link-btn { font-size: 13px; color: var(--accent); }
+
+/* ---------- Launch: subscription actions, data deletion, owner stats ---------- */
+.premium-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.premium-actions [hidden] { display: none; }
+.small-btn.danger, .go.danger { color: #ff8a80; border-color: rgba(255, 138, 128, 0.4); }
+.go.danger { background: rgba(255, 82, 82, 0.14); }
+#acct-forgot { align-self: center; text-align: center; }
+#acct-forgot[hidden], .acct-tabs[hidden], #acct-email[hidden] { display: none; }
+.pay .fine a { color: var(--accent); }
+.owner-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 14px 0; }
+.owner-kpis div { background: var(--surface2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 2px; }
+.owner-kpis b { font-size: 26px; font-family: 'Fraunces', Georgia, serif; }
+.owner-kpis span { color: var(--muted); font-size: 12px; }
+.owner-scroll { overflow-x: auto; margin: 10px 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+.owner-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.owner-table th, .owner-table td { padding: 8px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.owner-table th:first-child, .owner-table td:first-child { text-align: left; }
+.owner-table th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+.owner-h { font-size: 15px; margin: 6px 0 0; }
+.owner code { font-size: 12px; word-break: break-all; }
+@media (min-width: 900px) { .owner-kpis { grid-template-columns: repeat(4, 1fr); } }
+.pay > * { flex-shrink: 0; }
+.pay .pay-btn { width: 100%; }
+#btn-have-code { align-self: center; text-align: center; font-size: 13px; color: var(--muted); }
+.install-card { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; border: 1px solid var(--line);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)); }
+.install-ico img { border-radius: 11px; display: block; }
+.install-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.install-txt span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.install-txt em { font-style: normal; font-weight: 700; color: var(--text, inherit); }
+.install-txt svg { width: 14px; height: 14px; vertical-align: -2px; }
+.install-btns { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.install-btns .link-btn { font-size: 12px; color: var(--muted); }

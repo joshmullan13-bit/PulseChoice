@@ -76,17 +76,25 @@ If the server can't be reached, players can play the daily offline; that round i
 - **Progress**: daily streak and shields, XP levels, 20 badges, personal bests per mode, accuracy.
 - Players can report a bad question from the answer review; it's hidden for them, and Settings can copy the list.
 
-## Payments and unlock codes
-Settings live in `public/config.js` (`paymentLink`, `price`, `shareUrl`). Unlock-code hashes are `CODE_HASHES` at the top of `public/app.js`.
+## Payments, accounts and stats
+Settings live in `public/config.js` (`paymentLink`, `portalLink`, `price`, `shareUrl`). Setup steps are in `GO-LIVE.md`, section 4.
 
-- **Taking payments:** create a £3.99/month recurring Stripe Payment Link and paste its URL into `paymentLink` in `public/config.js`.
-  Until then the Subscribe button says subscriptions aren't open yet.
-- **Unlocking:** Unlimited turns on with an unlock code, typed in Settings or opened as a link ending in `#<code>`.
-  Only SHA-256 hashes of the codes are in the source. There is an owner code and a subscriber code; put the
-  subscriber code on Stripe's "after payment" confirmation page.
-- **Limits:** this is a static site, so the unlock lives in the player's browser. A shared subscriber code keeps
-  working and isn't cancelled when a subscription ends. For real per-user subscriptions, add accounts and verify
-  payments on a server (for example Supabase plus a Stripe webhook).
+- **Subscribing:** the Subscribe button asks for a free account first (so Unlimited follows the player to any device),
+  then opens the Stripe Payment Link with `client_reference_id` set to the player's account ID and their email filled in.
+  Stripe sends them back to `/?paid=1`. Until `paymentLink` is set, the button says subscriptions aren't open yet.
+- **Recording it:** `supabase/functions/stripe-webhook` (a Supabase Edge Function) checks Stripe's signature and writes
+  the subscription's status and paid-up date to `public.subscriptions` (`supabase/12_launch.sql`). Players can't read or
+  write that table; `get_me()` tells the app whether their Unlimited is paid up. Cancelling, renewals, failed payments
+  and refunds all arrive the same way. Test it with `tools/test/test_webhook.ts` (Deno).
+- **Managing:** Settings shows "Manage subscription", which opens the Stripe customer portal (`portalLink`).
+  "Already subscribed? Sign in" brings Unlimited to a new device.
+- **Owner code:** a hash in `CODE_HASHES` at the top of `public/app.js` unlocks Unlimited on one device for the owner.
+- **Accounts:** email and password, with "Forgot your password?" (Supabase sends the reset link; needs custom SMTP).
+  Settings, "Your data", Delete removes the account and everything linked to it (`delete_my_account()`).
+- **Usage stats:** first-party only. `track()` records visits, games started and finished, shares, paywall views,
+  checkouts, sign-ups and errors, with where new players came from (`?utm_source=`, the referring site, or a
+  challenge/duel/league link). Players can switch it off in Settings. Owners (rows in `public.owners`) see
+  Settings, "Owner stats": daily players, new players, plays, shares, sales funnel, sources and retention.
 
 ## Questions
 `public/questions.js` holds about 13,600 questions plus a two-year daily schedule. It is generated; don't edit it by hand.

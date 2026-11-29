@@ -143,6 +143,10 @@
         <div><b>Vibration</b><span>Haptic feedback on supported phones</span></div>
         <input type="checkbox" id="set-haptics" />
       </label>
+      <label class="setting" for="set-stats">
+        <div><b>Usage stats</b><span>Counts of what's played, so we know what to improve. Never your name, email or answers</span></div>
+        <input type="checkbox" id="set-stats" />
+      </label>
       <label class="setting" for="set-light">
         <div><b>Light theme</b><span>For playing in daylight</span></div>
         <input type="checkbox" id="set-light" />
@@ -154,12 +158,24 @@
       <div class="premium-box">
         <b>TenFold Unlimited</b>
         <span id="premium-status">Free plan</span>
+        <div class="premium-actions">
+          <button class="small-btn" id="btn-manage" type="button" hidden>Manage subscription</button>
+          <button class="small-btn" id="btn-restore" type="button" hidden>Already subscribed? Sign in</button>
+        </div>
         <form id="code-form" class="code-row">
           <div id="code-row" class="code-inner">
             <input id="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Unlock code" aria-label="Unlock code" />
             <button type="submit">Redeem</button>
           </div>
         </form>
+      </div>
+      <div class="setting" id="owner-row" hidden>
+        <div><b>Owner stats</b><span>Players, retention, shares and sales</span></div>
+        <button class="small-btn" id="btn-owner" type="button">Open</button>
+      </div>
+      <div class="setting">
+        <div><b>Your data</b><span>Delete your account, scores and everything TenFold keeps about you</span></div>
+        <button class="small-btn danger" id="btn-delete" type="button">Delete</button>
       </div>
       <button class="ghost wide-btn" id="btn-help">How to play</button>
       <p class="fine">Tip: add TenFold to your home screen to play it like an app.</p>
@@ -195,6 +211,21 @@
         <input id="acct-pass" type="password" autocomplete="new-password" minlength="6" placeholder="Password (at least 6 characters)" aria-label="Password" required />
         <p class="form-error" id="acct-error" role="alert"></p>
         <button class="go" id="acct-submit" type="submit">Create account</button>
+        <button class="link-btn" id="acct-forgot" type="button" hidden>Forgot your password?</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-delete" hidden>
+    <div class="sheet">
+      <button class="close" data-close aria-label="Close">&times;</button>
+      <h2>Delete everything?</h2>
+      <p class="fine">This deletes your account, leaderboard name, scores, leagues, duels and usage stats from our server, and clears TenFold on this device. It can't be undone.
+        If you subscribe to Unlimited, cancel it first in Manage subscription.</p>
+      <form id="del-form" class="name-form">
+        <input id="del-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE" aria-label="Type DELETE to confirm" />
+        <p class="form-error" id="del-error" role="alert"></p>
+        <button class="go danger" id="del-submit" type="submit">Delete my account</button>
       </form>
     </div>
   </div>
@@ -222,9 +253,10 @@
         <li><b>📚</b><span><span id="pay-count">13,000+</span> questions, and you won't see repeats until you've played them all</span></li>
       </ul>
       <p class="fine">Your daily ten, streak and stats stay free forever.</p>
-      <a class="go pay-btn" id="btn-subscribe" href="#" target="_blank" rel="noopener">Subscribe · <span id="pay-price">£3.99/month</span></a>
-      <button class="ghost" id="btn-have-code">I have an unlock code</button>
-      <p class="fine center">Cancel any time.</p>
+      <button class="go pay-btn" id="btn-subscribe" type="button">Subscribe · <span id="pay-price">£3.99/month</span></button>
+      <button class="link-btn" id="btn-have-code" type="button">Have an unlock code?</button>
+      <p class="fine center">Renews monthly until you cancel. Cancel any time in Settings and keep Unlimited to the end of the month you've paid for.
+        Secure payment by Stripe. By subscribing you agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and ask for Unlimited to start straight away.</p>
     </div>
   </div>
 

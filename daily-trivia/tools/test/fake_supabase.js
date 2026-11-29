@@ -2,7 +2,7 @@
 // A small stand-in for the Supabase API, for testing the app locally against a real PostgreSQL
 // that has tools/test/supabase_shim.sql and supabase/*.sql loaded. It implements just what the app
 // uses: anonymous sign-up (/auth/v1/signup), adding an email and password to a guest
-// (PUT /auth/v1/user), password sign-in, sign-out, the current user, token refresh, and RPC calls
+// (PUT /auth/v1/user), password sign-in, sign-out, password reset emails (/auth/v1/recover), the current user, token refresh, and RPC calls
 // (/rest/v1/rpc/<function>), run with the caller's role and claims like PostgREST would.
 // Usage: PGURL=... PORT=8788 node tools/test/fake_supabase.js   (needs: npm i pg jsonwebtoken)
 const http = require('http');
@@ -15,6 +15,7 @@ const ANON_KEY = jwt.sign({ role: 'anon', iss: 'local' }, SECRET);
 const pool = new Pool({ connectionString: process.env.PGURL });
 const port = +(process.env.PORT || 8788);
 const accounts = new Map(); // uid -> { email, password }
+const recoveries = []; // password reset emails asked for
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -84,6 +85,7 @@ http.createServer(async (req, res) => {
       return c.sub ? send(res, 200, userOf(c.sub)) : send(res, 401, { message: 'not signed in' });
     }
     if (url.pathname === '/auth/v1/logout') return send(res, 204);
+    if (url.pathname === '/auth/v1/recover' && req.method === 'POST') { recoveries.push(await readBody(req)); return send(res, 200, {}); }
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
     if (m && req.method === 'POST') {
       const args = await readBody(req);

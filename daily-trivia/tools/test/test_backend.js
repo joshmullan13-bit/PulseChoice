@@ -229,6 +229,52 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   await fails(as(A, 'select rare_submit($1,$2,$3)', [day - 5, 'planets', 'Mars']), /closed/, 'old days are closed');
   await fails(as(A, 'select rare_submit($1,$2,$3)', [day, 'bad prompt!', 'Mars']), /valid/, 'bad prompts are refused');
 
+  console.log('Launch: subscriptions, stats, deleting (12_launch.sql)');
+  let me = await as(A, 'select get_me()');
+  ok(me.unlimited === null && me.owner === false, 'a new player has no paid Unlimited and is not an owner');
+  await fails(db.query(`set role authenticated; select * from subscriptions`).finally(() => db.query('reset role')), /permission/, 'players cannot read subscriptions directly');
+  await db.query(`insert into subscriptions(player_id, customer, subscription, status, period_end) values ($1, 'cus_1', 'sub_1', 'active', now() + interval '20 days')`, [A]);
+  me = await as(A, 'select get_me()');
+  ok(me.unlimited && me.unlimited.status === 'active' && me.unlimited.until > Date.now(), 'an active subscription shows in get_me');
+  ok((await as(B, 'select get_me()')).unlimited === null, "and only for that player");
+  await db.query(`update subscriptions set status = 'past_due' where player_id = $1`, [A]);
+  ok((await as(A, 'select get_me()')).unlimited.status === 'past_due', 'a failed payment keeps Unlimited while Stripe retries');
+  await db.query(`update subscriptions set status = 'active', period_end = now() - interval '2 days' where player_id = $1`, [A]);
+  ok((await as(A, 'select get_me()')).unlimited === null, 'a lapsed paid-up date ends Unlimited');
+  await db.query(`update subscriptions set status = 'canceled', period_end = now() + interval '5 days' where player_id = $1`, [A]);
+  ok((await as(A, 'select get_me()')).unlimited === null, 'a cancelled subscription ends Unlimited');
+  const G = await newUser();
+  await db.query(`insert into subscriptions(player_id, customer, status, period_end) values ($1, 'cus_2', 'active', now() + interval '30 days')`, [G]);
+  me = await as(G, 'select get_me()');
+  ok(me && me.name === null && me.unlimited.status === 'active', 'someone who paid before picking a name still gets Unlimited');
+
+  await fails(as(A, 'select owner_stats()'), /Owners only/, 'stats are for owners only');
+  await as(A, 'select track($1,$2,$3)', ['visit', '{"app":false}', 'TikTok']);
+  await as(B, 'select track($1,$2,$3)', ['visit', null, null]);
+  await as(B, 'select track($1,$2,$3)', ['daily_finish', '{"score":4000}', null]);
+  await as(B, 'select track($1,$2,$3)', ['Bad Name!', null, null]);
+  await as(null, 'select 1');
+  await fails(as(null, 'select track($1,$2,$3)', ['visit', null, null]), /permission/, 'visitors who are not signed in cannot record stats');
+  ok(+(await db.query(`select count(*) from events where player_id in ($1,$2)`, [A, B])).rows[0].count === 3, 'events are recorded, bad names dropped');
+  ok((await db.query(`select src from events where player_id = $1`, [A])).rows[0].src === 'tiktok', 'the source is tidied');
+  for (let i = 0; i < 125; i++) await as(B, 'select track($1)', ['share']);
+  ok(+(await db.query(`select count(*) from events where player_id = $1 and name = 'share'`, [B])).rows[0].count <= 120, 'one player cannot flood the stats');
+  await db.query('insert into owners values ($1)', [A]);
+  ok((await as(A, 'select get_me()')).owner === true, 'get_me says who is an owner');
+  const os = await as(A, 'select owner_stats()');
+  ok(os.days.length === 14 && os.days[0].players >= 2 && os.days[0].new >= 2 && os.days[0].daily >= 1 && os.days[0].subs >= 2, 'owner stats count players, new players, plays and subscribers');
+  ok(os.sources.some((x) => x.src === 'tiktok' && x.n === 1) && os.sources.some((x) => x.src === 'direct'), 'owner stats show where players came from');
+  ok(os.subscribers === 1, 'owner stats count paying subscribers');
+
+  await db.query(`update subscriptions set status = 'active', cancelling = false, period_end = now() + interval '9 days' where player_id = $1`, [G]);
+  await fails(as(G, 'select delete_my_account()'), /Cancel your Unlimited/, 'a live subscription must be cancelled before deleting');
+  await db.query(`update subscriptions set cancelling = true where player_id = $1`, [G]);
+  await as(G, 'select track($1)', ['visit']);
+  await as(G, 'select delete_my_account()');
+  const left = (await db.query(`select (select count(*) from auth.users where id=$1) u, (select count(*) from subscriptions where player_id=$1) s, (select count(*) from events where player_id=$1) e`, [G])).rows[0];
+  ok(+left.u === 0 && +left.s === 0 && +left.e === 0, 'deleting removes the account, subscription record and stats');
+  await fails(as(null, 'select delete_my_account()'), /permission/, 'visitors cannot delete anything');
+
   console.log(`\n${passed} checks passed`);
   await db.end();
 })().catch(async (e) => { console.error('\nFAILED:', e.message); await db.end(); process.exit(1); });
