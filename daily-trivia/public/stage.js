@@ -70,7 +70,7 @@ function start() {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), panelMat);
     p.position.set(Math.sin(a) * 6.5, 2.2, -Math.cos(a) * 6.5 - 0.5);
     p.lookAt(0, 2.2, 0);
-    scene.add(p);
+    // (the studio's light panels are retired: the game is played in the room now)
   }
 
   // ---------------------------------------------------------------- Table
@@ -501,11 +501,11 @@ function start() {
   }
 
   // Your hands, resting on the table either side of the cards.
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3d, roughness: 0.7 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x141824, roughness: 0.85, metalness: 0 }); // dark suit sleeves
   const fpSkin = new THREE.MeshStandardMaterial({ color: 0xd9a383, roughness: 0.6, emissive: 0x3a1408, emissiveIntensity: 0.05 });
   function makeHandFP(sd) {
     const g = new THREE.Group();
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.072, 0.55, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.36;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16), sleeveMat); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.2;
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.03, 16), shirtMat); cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.09;
     const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.06, 12), fpSkin); wrist.rotation.x = Math.PI / 2; wrist.position.z = 0.055;
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), fpSkin); palm.scale.set(1, 0.42, 1.15); palm.position.z = -0.01;
@@ -525,7 +525,9 @@ function start() {
     thumb.add(t1); g.add(thumb);
     g.visible = false;
     scene.add(g);
-    return { g, fingers, sd, rest: new THREE.Vector3(), restRotY: 0 };
+    // The simple hand above shows until the detailed hand model (models/hand.obj) has loaded.
+    const simple = [wrist, palm, thumb, ...fingers.map((f) => f.base)];
+    return { g, fingers, sd, simple, rest: new THREE.Vector3(), restRotY: 0 };
   }
   const hands = { L: makeHandFP(-1), R: makeHandFP(1) };
   function curl(hand, amt) { hand.fingers.forEach((f, k) => { f.base.rotation.x = amt * (0.5 + k * 0.05); f.knuckle.rotation.x = 0.35 + amt * 0.9; }); }
@@ -538,9 +540,9 @@ function start() {
   // at his chest, the four cards on the felt between you, your hands resting at the bottom of the view.
   const SEAT = {
     portrait: { pos: [0, 1.36, 0.72], look: [0, 1.27, -1.2], fov: 68, board: [0, 1.17, -0.82, 0.5], cardScale: 0.74,
-      xs: [-0.145, 0.145, -0.145, 0.145], zs: [-0.6, -0.6, -0.26, -0.26], ys: [0.84, 0.84, 0.83, 0.83], tilt: -1.12, hands: [0.3, 0.86, 0.12] },
+      xs: [-0.145, 0.145, -0.145, 0.145], zs: [-0.6, -0.6, -0.26, -0.26], ys: [0.84, 0.84, 0.83, 0.83], tilt: -1.12, hands: [0.36, 0.86, -0.4] },
     landscape: { pos: [0, 1.42, 1.0], look: [0, 1.22, -1.2], fov: 50, board: [0, 1.22, -0.86, 0.56], cardScale: 0.8,
-      xs: [-0.48, -0.16, 0.16, 0.48], zs: [-0.4, -0.4, -0.4, -0.4], ys: [0.84, 0.84, 0.84, 0.84], tilt: -1.1, hands: [0.62, 0.86, 0.38] },
+      xs: [-0.48, -0.16, 0.16, 0.48], zs: [-0.4, -0.4, -0.4, -0.4], ys: [0.84, 0.84, 0.84, 0.84], tilt: -1.1, hands: [0.8, 0.86, -0.3] },
   };
   let cardScale = 1;
   function seatLayout() {
@@ -696,6 +698,100 @@ function start() {
   });
   let tension = 0, tensionWant = 0, flashBeams = 0;
 
+  // ---------------------------------------------------------------- The room
+  // The game is played in a room: a rough stone wall with a big TV (showing the show's graphics) above a
+  // long white sideboard, a dining chair, and a polished parquet floor. The furniture comes from the room
+  // model (models/room.obj); the wall, the floor and the TV are made here so they can be textured.
+  beams.forEach((b) => { b.beam.visible = false; });
+  scene.children.filter((o) => o.isMesh && o.material === fixtureMat).forEach((o) => { o.visible = false; });
+  sweepL.visible = sweepR.visible = false;
+  floorRing.visible = false;
+  wallFrame.visible = false;
+  const ROOM_Z = -3.6;
+  const rnd = (() => { let x = 1234567; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
+  function stoneTexture() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    g.fillStyle = '#1b1814'; g.fillRect(0, 0, 1024, 512);
+    for (let y = 0; y < 512;) {
+      const h = 14 + rnd() * 22;
+      for (let x = -rnd() * 120; x < 1024;) {
+        const w = 50 + rnd() * 210, tone = 70 + rnd() * 60, warm = rnd() * 14;
+        g.fillStyle = `rgb(${tone + warm},${tone + warm * 0.6},${tone - 6})`;
+        g.beginPath();
+        const j = () => (rnd() - 0.5) * 3;
+        g.moveTo(x + 2 + j(), y + 2 + j()); g.lineTo(x + w - 2 + j(), y + 2 + j()); g.lineTo(x + w - 3 + j(), y + h - 2 + j()); g.lineTo(x + 3 + j(), y + h - 2 + j());
+        g.closePath(); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x + 3, y + 2, w - 6, 2); // the lit top edge of each slab
+        x += w + 2 + rnd() * 3;
+      }
+      y += h + 2 + rnd() * 2;
+    }
+    const img = g.getImageData(0, 0, 1024, 512), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 34; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); t.anisotropy = 8;
+    return t;
+  }
+  function parquetTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 1024;
+    const g = c.getContext('2d');
+    for (let col = 0; col < 16; col++) {
+      for (let y = -rnd() * 300; y < 1024;) {
+        const len = 220 + rnd() * 260, r = 70 + rnd() * 40;
+        g.fillStyle = `rgb(${r},${r * 0.42},${r * 0.28})`;
+        g.fillRect(col * 64 + 1, y + 1, 62, len - 2);
+        g.strokeStyle = 'rgba(20,6,2,0.35)'; g.lineWidth = 1;
+        for (let k = 0; k < 6; k++) { const gx = col * 64 + 6 + rnd() * 52; g.beginPath(); g.moveTo(gx, y + 4); g.bezierCurveTo(gx + 4, y + len / 3, gx - 4, y + len * 0.66, gx + 1, y + len - 4); g.stroke(); }
+        y += len;
+      }
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.anisotropy = 8;
+    return t;
+  }
+  const stone = stoneTexture();
+  const roomWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.4),
+    new THREE.MeshStandardMaterial({ map: stone, bumpMap: stone, bumpScale: 3, roughness: 0.92, metalness: 0, color: 0x8a7d70 }));
+  roomWall.position.set(0, 1.7, ROOM_Z);
+  scene.add(roomWall);
+  floor.material = new THREE.MeshStandardMaterial({ map: parquetTexture(), roughness: 0.32, metalness: 0.05 });
+  // The TV: the show's video-wall graphics, letterboxed on a big black screen.
+  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.38, 0.06), new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.25, metalness: 0.4 }));
+  tvBody.position.set(0, 1.95, ROOM_Z + 0.04);
+  scene.add(tvBody);
+  wallScreen.geometry.dispose();
+  wallScreen.geometry = new THREE.PlaneGeometry(2.34, 0.878);
+  wallScreen.position.set(0, 1.95, ROOM_Z + 0.075);
+  // Warm light spilling from behind the TV onto the stone, as in the room's render.
+  const halo = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d'), rg = g.createRadialGradient(128, 128, 20, 128, 128, 128);
+    rg.addColorStop(0, 'rgba(255,214,150,0.55)'); rg.addColorStop(0.5, 'rgba(255,190,120,0.18)'); rg.addColorStop(1, 'rgba(255,180,110,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  })();
+  const tvGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.8), new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  tvGlow.position.set(0, 2.0, ROOM_Z + 0.01);
+  scene.add(tvGlow);
+  const tvLight = new THREE.PointLight(0xffd2a0, 2.2, 4.5, 1.6);
+  tvLight.position.set(0, 2.1, ROOM_Z + 0.35);
+  scene.add(tvLight);
+  // The furniture from the room model: sideboard, soundbar and chair.
+  import(THREE_URL.replace('build/three.module.min.js', 'examples/jsm/') + 'loaders/OBJLoader.js').then(({ OBJLoader }) => {
+    new OBJLoader().load('models/room.obj', (obj) => {
+      const mats = {
+        table1: new THREE.MeshStandardMaterial({ color: 0xebe7de, roughness: 0.38, metalness: 0.02, side: THREE.DoubleSide }),
+        speaker1: new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.45, metalness: 0.3 }),
+        Ikea_Dining_Chair1: new THREE.MeshStandardMaterial({ color: 0x3a2216, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide }),
+      };
+      obj.traverse((m) => { if (m.isMesh) { m.material = mats[m.name] || mats.table1; m.castShadow = m.receiveShadow = true; } });
+      obj.scale.setScalar(0.0254); // the model is in inches
+      obj.rotation.y = Math.PI;    // it faces the other way
+      obj.position.set(2.68, 0, ROOM_Z);
+      scene.add(obj);
+    });
+  }).catch(() => { /* the room still has its wall, floor and TV */ });
+
   // Confetti cannons.
   const CONF = 240;
   const confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.045, 0.075), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), CONF);
@@ -777,6 +873,69 @@ function start() {
       sizeComposer();
     })
     .catch((e) => { if (window.console) console.warn('Studio effects unavailable:', e && e.message); });
+  // The detailed hands: a textured, realistic pair (models/hand.obj). Each arrives with its wrist at the
+  // origin, fingers forward (-z) and the back of the hand up, then replaces the simple hand.
+  import(ADDON + 'loaders/OBJLoader.js').then(({ OBJLoader }) => {
+    const tl = new THREE.TextureLoader();
+    const map = tl.load('models/hand-color.jpg'); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const normalMap = tl.load('models/hand-normal.jpg');
+    const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.62, metalness: 0 });
+    new OBJLoader().load('models/hand.obj', (obj) => {
+      const parts = [];
+      obj.traverse((m) => { if (m.isMesh) parts.push(m); });
+      for (const m of parts) {
+        const geo = m.geometry; geo.computeBoundingBox();
+        const bb = geo.boundingBox, left = bb.max.x < 0; // the hand on the left of the model points its fingers to -x
+        const wristX = left ? bb.max.x : bb.min.x;
+        geo.translate(-wristX, -(bb.min.y + bb.max.y) / 2, -(bb.min.z + bb.max.z) / 2);
+        geo.rotateY(left ? -Math.PI / 2 : Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(0, -0.004, 0.12); // the wrist meets the shirt cuff
+        mesh.scale.setScalar(0.86);
+        const hand = left ? hands.L : hands.R; // thumbs inward
+        hand.simple.forEach((o) => { o.visible = false; });
+        hand.g.add(mesh);
+        hand.model = mesh;
+      }
+    }, undefined, () => { /* keep the simple hands */ });
+  }).catch(() => { /* keep the simple hands */ });
+
+  // The host is a detailed 3D figure: the businessman (models/host.glb) all year, and Santa
+  // (models/santa.glb) in December. Each loads when first needed; until then the simple host stands in.
+  const HOST_MODELS = { normal: 'models/host.glb', xmas: 'models/santa.glb' };
+  const hostModels = {}, hostLoading = {};
+  let santaOn = false, santa = null; // santa: whichever detailed host is showing now
+  const santaMats = [];
+  const SANTA_Y = 0.3;
+  function showSanta() {
+    const want = santaOn ? 'xmas' : 'normal';
+    Object.entries(hostModels).forEach(([k, m]) => { m.visible = k === want; });
+    santa = hostModels[want] || null;
+    santaMats.length = 0;
+    if (santa) santa.traverse((m) => { if (m.isMesh && m.material) santaMats.push(m.material); });
+    const on = !!santa;
+    body.visible = !on;
+    chair.visible = chairEdge.visible = !on;
+    hat.visible = santaOn && !on;
+  }
+  function loadHost(kind) {
+    if (hostModels[kind] || hostLoading[kind]) return;
+    hostLoading[kind] = true;
+    import(ADDON + 'loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+      new GLTFLoader().load(HOST_MODELS[kind], (g) => {
+        const m = g.scene;
+        m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) o.material.envMapIntensity = 0.6; } });
+        m.position.set(0, SANTA_Y, 0.05);
+        m.visible = false;
+        host.add(m);
+        hostModels[kind] = m;
+        showSanta();
+      }, undefined, () => { hostLoading[kind] = false; });
+    }).catch(() => { hostLoading[kind] = false; });
+  }
+  const loadSanta = () => loadHost('xmas');
+  loadHost('normal');
+
   // Drop the expensive effects one at a time if frames are slow: bloom first, then shadows.
   function lighten() {
     if (fx.bloom && composer) { fx.bloom = false; return true; }
@@ -876,7 +1035,7 @@ function start() {
     glow.intensity += ((now < flashUntil ? 14 : target.glow) - glow.intensity) * damp(0.01, dt);
     sweepL.target.position.set(Math.sin(t * 0.4) * 3, 0, -4); sweepR.target.position.set(Math.cos(t * 0.33) * 3, 0, -4);
 
-    holo.visible = !seated;
+    holo.visible = !seated && !santa; // the floating ring is for the simple host only
     lamp.visible = seated;
     lampLight.intensity += ((seated ? 3.2 : 0) - lampLight.intensity) * damp(0.05, dt);
     lamp.rotation.z = Math.sin(t * 0.7) * 0.012; // it sways, just a little
@@ -901,6 +1060,15 @@ function start() {
     body.rotation.x = poseNow.lean + Math.sin(t * 0.7) * 0.01;
     body.rotation.z = Math.sin(t * 0.4) * 0.018;
     body.rotation.y = Math.sin(t * 0.23) * 0.04;
+    if (santa && santa.visible) {
+      // Santa follows the host's leans and sways, breathes, and bobs his head while he talks.
+      const talkingNow = performance.now() < talkUntil || (voiceLevel && voiceLevel() > 0.05);
+      santa.rotation.set(body.rotation.x * 0.7 + (talkingNow ? Math.sin(t * 9) * 0.012 : 0), body.rotation.y, body.rotation.z);
+      santa.position.y = SANTA_Y + Math.sin(t * 1.6) * 0.004;
+      santa.scale.set(1, 1 + Math.sin(t * 1.6) * 0.004, 1);
+      const lum = seated ? 1 : 0.72; // the studio spot is fierce on a white beard
+      if (santaMats[0] && Math.abs(santaMats[0].color.r - lum) > 0.01) santaMats.forEach((m) => m.color.setScalar(lum));
+    }
     chest.scale.set(1 + Math.sin(t * 1.6) * 0.008, 1 + Math.sin(t * 1.6) * 0.012, 1);
     chest.position.y = gestureName === 'shrug' || gestureName === 'wince' ? Math.min(0.04, chest.position.y + dt * 0.3) : Math.max(0, chest.position.y - dt * 0.3);
 
@@ -1014,7 +1182,10 @@ function start() {
     voice(fn) { voiceLevel = typeof fn === 'function' ? fn : null; },
     season(name) {
       const xmas = name === 'xmas';
-      hat.visible = xmas;
+      santaOn = xmas;
+      if (xmas) loadSanta();
+      showSanta();
+      hat.visible = xmas && !santa;
       snowing = xmas;
       dustMat.color.set(xmas ? 0xffffff : 0xffd9a0); dustMat.size = xmas ? 0.07 : 0.05; dustMat.opacity = xmas ? 0.75 : 0.5;
     },
