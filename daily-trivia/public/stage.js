@@ -6,6 +6,8 @@
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 let THREE;
 
+// Players who ask their phone to reduce motion get no camera swoops or walk-ins.
+const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 function start() {
   const AMBER = new THREE.Color(0xffb020), RED = new THREE.Color(0xff3b3b), GREEN = new THREE.Color(0x2ed39a),
     VIOLET = new THREE.Color(0xa86bff), WHITE = new THREE.Color(0xffffff);
@@ -1006,7 +1008,7 @@ function start() {
       hands.L.g.visible = hands.R.g.visible = on;
       if (!on) { Stage.clearCards(true); return; }
       seatLayout();
-      if (walkIn) {
+      if (walkIn && !reduceMotion()) {
         // Walk on from the back of the studio and sit down.
         walking = true;
         const from = new THREE.Vector3(0.3, 1.75, 7.2), lookFrom = new THREE.Vector3(0, 1.6, -1.5);
@@ -1062,7 +1064,7 @@ function start() {
       if (high !== fx.shadows) { fx.shadows = high; renderer.shadowMap.enabled = high; spot.castShadow = high; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
     },
     // Fly in from high above the studio (opening titles).
-    swoop() { if (seated) return; camPos.set(camBase.pos.x + 1.5, camBase.pos.y + 3.2, camBase.pos.z + 7); camLook.copy(camBase.look); },
+    swoop() { if (seated || reduceMotion()) return; camPos.set(camBase.pos.x + 1.5, camBase.pos.y + 3.2, camBase.pos.z + 7); camLook.copy(camBase.look); },
     // Where card i is on screen (used by tests and the tutorial).
     cardScreen(i) { const v = cards[i].g.getWorldPosition(new THREE.Vector3()).project(camera); return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight }; },
     removeCard(k, instant) {

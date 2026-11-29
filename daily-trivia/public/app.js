@@ -2293,7 +2293,7 @@
         body = d.you === 1
           ? `<h2 class="hub-title">Your duel is ready.</h2><p class="lede">Play your ten questions, then send the link to a friend.</p><button class="go" data-play-duel="1">⚔️ Play my duel</button>`
           : `<h2 class="hub-title">${esc(host.name)} challenged you!</h2>
-            <p class="lede">Same ten questions. Higher score wins. Free to play.</p>
+            <p class="lede">Same ten questions. Higher score wins.${isPremium() ? '' : ' Duels are part of TenFold Unlimited.'}</p>
             ${host.done ? vsHTML({ name: host.name, score: host.score, sub: `${host.correct}/10` }, { name: myName() || 'You', score: null, sub: 'your turn' }) : ''}
             <button class="go" data-play-duel="1">⚔️ Accept the duel</button>`;
       } else {

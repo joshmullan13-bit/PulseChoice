@@ -1,7 +1,7 @@
 {
-  "name": "TenFold – the daily trivia challenge",
+  "name": "TenFold – the daily game show",
   "short_name": "TenFold",
-  "description": "Ten general-knowledge questions a day. Climb the daily leaderboard.",
+  "description": "The daily game show: ten questions a day, the same for everyone. Climb today's leaderboard.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0e1118",
