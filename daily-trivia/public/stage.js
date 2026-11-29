@@ -711,6 +711,7 @@ function start() {
   // long white sideboard, a dining chair, and a polished parquet floor. The furniture comes from the room
   // model (models/room.obj); the wall, the floor and the TV are made here so they can be textured.
   beams.forEach((b) => { b.beam.visible = false; });
+  glow.visible = false; // the studio's amber glow light isn't part of the room
   scene.children.filter((o) => o.isMesh && o.material === fixtureMat).forEach((o) => { o.visible = false; });
   sweepL.visible = sweepR.visible = false;
   floorRing.visible = false;
@@ -1045,6 +1046,8 @@ function start() {
 
     holo.visible = !seated && !santa; // the floating ring is for the simple host only
     lamp.visible = seated;
+    // One shadow-casting light at a time: the lamp at the table, the overhead spot everywhere else.
+    if (fx.shadows && spot.castShadow === seated) spot.castShadow = !seated;
     lampLight.intensity += ((seated ? 9 * (1 - 0.35 * tension) : 0) - lampLight.intensity) * damp(0.05, dt);
     lamp.rotation.z = Math.sin(t * 0.7) * 0.012; // it sways, just a little
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
