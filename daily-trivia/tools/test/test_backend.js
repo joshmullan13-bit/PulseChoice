@@ -248,6 +248,14 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   me = await as(G, 'select get_me()');
   ok(me && me.name === null && me.unlimited.status === 'active', 'someone who paid before picking a name still gets Unlimited');
 
+  const H = await newUser();
+  await db.query(`insert into subscriptions(player_id, subscription, status) values ($1, 'pi_9', 'lifetime')`, [H]);
+  me = await as(H, 'select get_me()');
+  ok(me.unlimited && me.unlimited.status === 'lifetime', 'a one-off purchase gives Unlimited for good');
+  await as(H, 'select delete_my_account()').then(() => ok(true, 'someone who bought it outright can still delete their account'));
+  const H2 = await newUser();
+  await db.query(`insert into subscriptions(player_id, subscription, status) values ($1, 'pi_10', 'refunded')`, [H2]);
+  ok((await as(H2, 'select get_me()')).unlimited === null, 'a refunded purchase gives nothing');
   await fails(as(A, 'select owner_stats()'), /Owners only/, 'stats are for owners only');
   await as(A, 'select track($1,$2,$3)', ['visit', '{"app":false}', 'TikTok']);
   await as(B, 'select track($1,$2,$3)', ['visit', null, null]);

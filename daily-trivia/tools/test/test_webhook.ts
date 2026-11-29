@@ -79,4 +79,23 @@ ok(r.status === 500, 'a failure asks Stripe to retry');
 
 r = await send({ id: 'evt_7', type: 'customer.created', data: { object: {} } });
 ok(r.status === 200 && writes.length === 0, 'other events are acknowledged and ignored');
+// One-off purchase (the current way to buy Unlimited).
+r = await send({ id: 'evt_8', type: 'checkout.session.completed', data: { object: { id: 'cs_3', object: 'checkout.session', mode: 'payment', payment_status: 'paid',
+  client_reference_id: PLAYER, customer: null, payment_intent: 'pi_1' } } });
+w = writes.pop()!;
+// deno-lint-ignore no-explicit-any
+const life = (Array.isArray(w.body) ? w.body[0] : w.body) as any;
+ok(r.status === 200 && w.method === 'POST' && life.status === 'lifetime' && life.period_end === null && life.subscription === 'pi_1' && life.player_id === PLAYER,
+  'a one-off purchase records Unlimited for good');
+r = await send({ id: 'evt_9', type: 'checkout.session.completed', data: { object: { id: 'cs_4', mode: 'payment', payment_status: 'unpaid', client_reference_id: PLAYER, payment_intent: 'pi_2' } } });
+ok(r.status === 200 && writes.length === 0, 'an unpaid checkout (bank transfer pending) unlocks nothing yet');
+r = await send({ id: 'evt_10', type: 'checkout.session.async_payment_succeeded', data: { object: { id: 'cs_4', mode: 'payment', payment_status: 'paid', client_reference_id: PLAYER, payment_intent: 'pi_2' } } });
+// deno-lint-ignore no-explicit-any
+ok(r.status === 200 && (writes.pop()!.body as any).status === 'lifetime', 'and unlocks when that payment arrives');
+r = await send({ id: 'evt_11', type: 'charge.refunded', data: { object: { id: 'ch_1', object: 'charge', payment_intent: 'pi_1', refunded: true } } });
+w = writes.pop()!;
+// deno-lint-ignore no-explicit-any
+ok(r.status === 200 && w.method === 'PATCH' && /subscription=eq.pi_1/.test(w.url) && (w.body as any).status === 'refunded', 'a full refund takes Unlimited away');
+r = await send({ id: 'evt_12', type: 'charge.refunded', data: { object: { id: 'ch_2', payment_intent: 'pi_1', refunded: false } } });
+ok(r.status === 200 && writes.length === 0, 'a part refund keeps it');
 console.log(`\n${passed} checks passed`);

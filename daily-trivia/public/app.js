@@ -3,7 +3,7 @@
 
   // ---------- Settings (edit config.js, not this file) ----------
   const CFG = Object.assign({
-    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', portalLink: '', price: '£3.99/month', shareUrl: '',
+    supabaseUrl: '', supabaseAnonKey: '', paymentLink: '', portalLink: '', price: '£3.99', shareUrl: '',
     supabaseJs: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js',
   }, window.TENFOLD_CONFIG || {});
   const PAYMENT_LINK = CFG.paymentLink;
@@ -174,7 +174,7 @@
   }
   const dailyRun = () => Object.assign(newRun('daily', IDX.daily[today % IDX.daily.length].slice()), { status: 'intro', qs: dailyTwists(today) });
   if (!state.run || state.run.day !== today || !state.run.ids) state.run = dailyRun();
-  // Unlimited: a paid subscription (the server's word, kept here for offline play), the owner code,
+  // Unlimited: a paid unlock (the server's word, kept here for offline play), the owner code,
   // or a 24-hour free day won at the Survival table.
   const paidUp = () => !!state.paid && (!state.paid.until || state.paid.until + 864e5 > Date.now());
   const isPremium = () => paidUp() || (!!state.premium && (!state.premium.until || state.premium.until > Date.now()));
@@ -937,7 +937,8 @@
     const btn = $('btn-lock'), hint = $('card-hint');
     if (!btn) return;
     btn.hidden = pendingCard < 0;
-    hint.hidden = pendingCard >= 0;
+    // The hint teaches the move once; after a few picks it stays out of the way of the cards.
+    hint.hidden = pendingCard >= 0 || (state.stats.answered || 0) >= 6;
     if (pendingCard >= 0) $('lock-letter').textContent = 'ABCD'[pendingCard];
   }
   function onCardTap(i) {
@@ -1507,7 +1508,7 @@
       <section class="hub">
         <div class="eyebrow">TenFold Unlimited</div>
         <h2 class="hub-title">${premium ? 'Pick your game.' : 'Ten a day is free. The rest is Unlimited.'}</h2>
-        <p class="lede">${premium ? `${fmt(IDX.n)} questions, ${HUB_MODES.length} ways to play.` : `Every mode below, all year round, for ${PRICE}. Cancel any time.`}</p>
+        <p class="lede">${premium ? `${fmt(IDX.n)} questions, ${HUB_MODES.length} ways to play.` : `Every mode below, yours for good: one payment of ${PRICE}. No subscription.`}</p>
         <div class="modes">${HUB_MODES.map(([id, ico, name, desc]) => `
           <button class="mode" data-mode="${id}"><span class="mode-ico">${icon(ico)}</span><div><b>${name}${premium ? '' : `<span class="lock">${icon('lock')}</span>`}</b>
             <span>${desc}</span>${best[id] ? `<em>${best[id]}</em>` : ''}</div></button>`).join('')}</div>
@@ -2921,17 +2922,17 @@
     $('pay-count').textContent = fmt(IDX.n);
     $('modal-pay').hidden = false;
   }
-  // Subscribing: you need an account first (so Unlimited follows you to every device), then it's
+  // Buying Unlimited (one payment): you need an account first (so it follows you to every device), then it's
   // Stripe's checkout. Stripe tells our server (the stripe-webhook function) and get_me() unlocks it.
   async function startCheckout() {
-    if (!PAYMENT_LINK || !ONLINE) { toast("Subscriptions aren't open yet. Check back soon!", 2600); return; }
+    if (!PAYMENT_LINK || !ONLINE) { toast("Unlimited isn't on sale yet. Check back soon!", 2600); return; }
     const btn = $('btn-subscribe');
     btn.disabled = true;
     try {
       await initOnline();
       if (!account) {
         wantCheckout = true;
-        openAccount('signup', 'First, a free account, so Unlimited works on every phone and computer you sign in on. Already have one? Tap "Sign in".');
+        openAccount('signup', 'First, a free account, so Unlimited is yours on every phone and computer you sign in on. Already have one? Tap "Sign in".');
         return;
       }
       const { data } = await online.sb.auth.getUser();
@@ -3004,7 +3005,7 @@
     if (t && Date.now() - t < 2 * 3600e3) checkPaid(false);
   });
   function manageSubscription() {
-    if (!CFG.portalLink) { toast('To change or cancel, email us from the address you subscribed with.', 4000); return; }
+    if (!CFG.portalLink) { toast('To change or cancel, email us from the address you paid with.', 4000); return; }
     const u = new URL(CFG.portalLink);
     if (account) u.searchParams.set('prefilled_email', account.email);
     window.open(u.toString(), '_blank', 'noopener');
@@ -3139,11 +3140,11 @@
     $('owner-body').innerHTML = `
       <div class="owner-kpis">
         <div><b>${n(d.players_total)}</b><span>Players with a name</span></div>
-        <div><b>${n(d.subscribers)}</b><span>Paying subscribers</span></div>
+        <div><b>${n(d.subscribers)}</b><span>Bought Unlimited</span></div>
         <div><b>${ret.cohort ? ret.d1 + '%' : '–'}</b><span>Come back next day</span></div>
         <div><b>${ret.cohort ? ret.d7 + '%' : '–'}</b><span>Back a week later</span></div>
       </div>
-      <p class="fine">Last 14 days: ${n(t('new'))} new players, ${n(t('shares'))} shares, ${n(t('checkout'))} checkouts started, ${n(t('subs'))} new subscribers.
+      <p class="fine">Last 14 days: ${n(t('new'))} new players, ${n(t('shares'))} shares, ${n(t('checkout'))} checkouts started, ${n(t('subs'))} sales.
         Retention is for players who arrived 8 to 37 days ago (${n(ret.cohort)}).</p>
       <div class="owner-scroll"><table class="owner-table">
         <thead><tr><th>Day</th><th>Players</th><th>New</th><th>Daily ten</th><th>Other games</th><th>Shares</th><th>Paywall</th><th>Checkout</th><th>Subs</th></tr></thead>
@@ -3181,13 +3182,14 @@
     const hrs = p && p.until ? Math.max(1, Math.round((p.until - Date.now()) / 3600000)) : 0;
     const date = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
     $('premium-status').textContent = !on ? `Free plan · Unlimited is ${PRICE}`
-      : paid ? (state.paid.cancelling && state.paid.until ? `∞ Unlimited until ${date(state.paid.until)} (cancelled, won't renew)`
+      : paid ? (state.paid.status === 'lifetime' ? '∞ Unlimited is yours for good. Thank you!'
+        : state.paid.cancelling && state.paid.until ? `∞ Unlimited until ${date(state.paid.until)} (cancelled, won't renew)`
         : state.paid.status === 'past_due' ? '∞ Unlimited is on, but your last payment failed. Check your card in Manage subscription.'
         : '∞ Unlimited is on. Thanks for subscribing!')
       : p.role === 'owner' ? '👑 Owner: Unlimited is on'
       : p.until ? `🎉 Free day of Unlimited: ${hrs} hour${hrs === 1 ? '' : 's'} left` : '∞ Unlimited is on';
     $('code-row').hidden = on && (paid || !p.until);
-    $('btn-manage').hidden = !paid;
+    $('btn-manage').hidden = !paid || state.paid.status === 'lifetime'; // only old monthly subscriptions have anything to manage
     $('btn-restore').hidden = on || !ONLINE || !!account;
   }
 
@@ -3222,7 +3224,7 @@
   $('btn-copy-reports').addEventListener('click', copyReports);
   $('btn-subscribe').addEventListener('click', subscribe);
   $('btn-manage').addEventListener('click', manageSubscription);
-  $('btn-restore').addEventListener('click', () => openAccount('signin', 'Sign in with the email you subscribed with and Unlimited comes back on this device.'));
+  $('btn-restore').addEventListener('click', () => openAccount('signin', 'Sign in with the email you bought Unlimited with and it comes back on this device.'));
   $('acct-forgot').addEventListener('click', forgotPassword);
   $('btn-delete').addEventListener('click', openDelete);
   $('del-form').addEventListener('submit', deleteEverything);

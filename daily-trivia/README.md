@@ -77,13 +77,15 @@ If the server can't be reached, players can play the daily offline; that round i
 - Players can report a bad question from the answer review; it's hidden for them, and Settings can copy the list.
 
 ## Payments, accounts and stats
-Settings live in `public/config.js` (`paymentLink`, `portalLink`, `price`, `shareUrl`). Setup steps are in `GO-LIVE.md`, section 4.
+Settings live in `public/config.js` (`paymentLink`, `price`, `shareUrl`; `portalLink` only for old monthly subscribers). Setup steps are in `GO-LIVE.md`, section 4.
+Unlimited is a one-off £3.99 purchase.
 
-- **Subscribing:** the Subscribe button asks for a free account first (so Unlimited follows the player to any device),
+- **Buying:** the "Unlock everything" button asks for a free account first (so Unlimited follows the player to any device),
   then opens the Stripe Payment Link with `client_reference_id` set to the player's account ID and their email filled in.
   Stripe sends them back to `/?paid=1`. Until `paymentLink` is set, the button says subscriptions aren't open yet.
 - **Recording it:** `supabase/functions/stripe-webhook` (a Supabase Edge Function) checks Stripe's signature and writes
-  the subscription's status and paid-up date to `public.subscriptions` (`supabase/12_launch.sql`). Players can't read or
+  a `lifetime` row to `public.subscriptions` (`supabase/12_launch.sql`); a full refund (`charge.refunded`) marks it `refunded`.
+  Monthly subscriptions are still understood, in case you ever offer one. Players can't read or
   write that table; `get_me()` tells the app whether their Unlimited is paid up. Cancelling, renewals, failed payments
   and refunds all arrive the same way. Test it with `tools/test/test_webhook.ts` (Deno).
 - **Managing:** Settings shows "Manage subscription", which opens the Stripe customer portal (`portalLink`).

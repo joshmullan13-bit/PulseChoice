@@ -28,7 +28,7 @@ The site is on GitHub Pages: every push to `main` deploys it (`.github/workflows
 
 ## 4. Payments, accounts and stats
 Do all of this in Stripe's **test mode** first (pay with card `4242 4242 4242 4242`, any future date, any CVC), check
-Unlimited switches on, then repeat steps B2–B6 in live mode with the live link, webhook and key.
+Unlimited switches on, then repeat it in live mode (step B9).
 **Secret keys only ever go in Supabase's Edge Function secrets. Never in `config.js`, the website, GitHub or a chat.**
 
 ### A. Supabase
@@ -46,31 +46,31 @@ Unlimited switches on, then repeat steps B2–B6 in live mode with the live link
    ```
 
 ### B. Stripe
+Unlimited is **one payment of £3.99**, kept for good: no subscription.
 1. Make a [Stripe](https://dashboard.stripe.com) account and fill in your business and bank details.
    In **Settings → Business → Public details** add `https://tenfoldonline.com/terms.html` as your terms of service
    and `https://tenfoldonline.com/privacy.html` as your privacy policy.
-2. **Product catalogue → Add product**: "TenFold Unlimited", **Recurring**, **£3.99**, **Monthly**.
+2. **Product catalogue → Add product**: "TenFold Unlimited", **One-off**, **£3.99**.
 3. **Payment Links → New** for that product:
    - **After payment**: "Don't show confirmation page", redirect to `https://tenfoldonline.com/?paid=1`.
    - Tick **Require customers to accept your terms of service**.
-   - Copy the link (`https://buy.stripe.com/...`) into `paymentLink` in `public/config.js`.
-4. **Settings → Billing → Customer portal**: turn it on; allow cancelling (at the end of the billing period) and updating
-   payment methods. Copy its **login link** (`https://billing.stripe.com/p/login/...`) into `portalLink` in `public/config.js`.
-5. **The webhook function** (Supabase → **Edge Functions → Deploy a new function → Via editor**):
+   - Leave the quantity fixed at 1.
+   - Copy the link (`https://buy.stripe.com/...`) into `paymentLink` in `public/config.js` (or send it to Claude).
+4. **The webhook function** (Supabase → **Edge Functions → Deploy a new function → Via editor**):
    name it `stripe-webhook`, paste in `supabase/functions/stripe-webhook/index.ts`, and **Deploy**. Then open the
    function's settings and switch **Enforce JWT verification** (Verify JWT) **off**: Stripe signs its requests instead.
    Its URL is `https://<your-project>.supabase.co/functions/v1/stripe-webhook`.
-6. **Stripe → Developers → Webhooks → Add endpoint** (or Workbench → Webhooks → Add destination): that URL, with these events:
-   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
-   `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`,
-   `invoice.paid`, `invoice.payment_failed`. Copy its **signing secret** (`whsec_...`).
-7. **Stripe → Developers → API keys → Create restricted key**: name it "TenFold webhook", with **Subscriptions: Read**
-   (nothing else needed). Copy it (`rk_...`).
-8. **Supabase → Edge Functions → Secrets**: add `STRIPE_SECRET_KEY` = the restricted key, and
+5. **Stripe → Developers → Webhooks → Add endpoint** (or Workbench → Webhooks → Add destination): that URL, with these events:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`.
+   Copy its **signing secret** (`whsec_...`).
+6. **Stripe → Developers → API keys → Create restricted key**: name it "TenFold webhook" and give it read-only access to
+   **Checkout Sessions** and **Subscriptions** (everything else **None**). Copy it (`rk_...`).
+7. **Supabase → Edge Functions → Secrets**: add `STRIPE_SECRET_KEY` = the restricted key, and
    `STRIPE_WEBHOOK_SECRET` = the signing secret.
-9. Push `config.js` (or ask Claude to) so the site picks up the links. Then subscribe yourself in test mode: you
-   should land back on the game with "Welcome to Unlimited", and see the row in **Table Editor → subscriptions**.
-   Stripe's webhook page shows each delivery; a red one means a secret or setting above is wrong.
+8. Buy it yourself in test mode: you should land back on the game with "Welcome to Unlimited", and see a row with
+   status `lifetime` in **Table Editor → subscriptions**. Stripe's webhook page shows each delivery; a red one means a
+   secret or setting above is wrong. A full refund in Stripe takes Unlimited away again.
+9. Then switch Stripe to live mode and repeat steps 2–7 with the live link, webhook and key.
 
 ### C. Your details
 Fill in `[add your contact email here]` and `[your name or business name...]` in `public/privacy.html` and

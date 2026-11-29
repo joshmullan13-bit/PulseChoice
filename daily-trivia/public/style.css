@@ -893,3 +893,8 @@ body.stage-on .mode-screen { background: color-mix(in srgb, var(--bg) 70%, trans
 .install-txt svg { width: 14px; height: 14px; vertical-align: -2px; }
 .install-btns { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .install-btns .link-btn { font-size: 12px; color: var(--muted); }
+
+/* ---------- Clarity: the timer number reads on any colour, and is bigger at the table ---------- */
+.timer-num { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.5); }
+body.cards-on .timer { height: 26px; border-radius: 13px; }
+body.cards-on .timer-num { font-size: 15px; }

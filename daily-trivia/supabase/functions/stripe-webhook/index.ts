@@ -1,5 +1,6 @@
-// TenFold: Stripe tells this function when someone subscribes, renews, cancels or stops paying,
-// and it records that in public.subscriptions. The app reads it back through get_me().
+// TenFold: Stripe tells this function when someone buys Unlimited (a one-off payment, recorded as
+// status 'lifetime'), when a payment is refunded, and, for any monthly subscriptions, when they renew,
+// cancel or stop paying. It records that in public.subscriptions; the app reads it back through get_me().
 //
 // Secrets it needs (Supabase: Edge Functions -> Secrets; never put them in the website):
 //   STRIPE_SECRET_KEY       your Stripe secret key (sk_live_... or a restricted key with read access to subscriptions)
@@ -47,6 +48,16 @@ async function record(sub: Stripe.Subscription, playerId?: string | null) {
   if (!data || !data.length) console.log('no player yet for customer', row.customer);
 }
 
+// A one-off purchase: Unlimited for good, until refunded.
+async function recordPurchase(s: Stripe.Checkout.Session, playerId: string) {
+  const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? s.id;
+  const { error } = await db.from('subscriptions').upsert({
+    player_id: playerId, customer: custId(s.customer), subscription: pi, status: 'lifetime',
+    period_end: null, cancelling: false, updated_at: new Date().toISOString(),
+  }, { onConflict: 'player_id' });
+  if (error) throw error;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
   const body = await req.text();
@@ -60,15 +71,32 @@ Deno.serve(async (req) => {
   }
   try {
     switch (event.type) {
-      case 'checkout.session.completed': {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
         const s = event.data.object as Stripe.Checkout.Session;
         const playerId = s.client_reference_id;
-        if (!playerId || !UUID.test(playerId) || !s.subscription) {
+        if (!playerId || !UUID.test(playerId)) {
           console.log('checkout without a TenFold player', s.id);
           break;
         }
+        if (s.mode === 'payment') {
+          // Bank payments can arrive later (async_payment_succeeded); cards are paid straight away.
+          if (s.payment_status === 'paid') await recordPurchase(s, playerId);
+          break;
+        }
+        if (!s.subscription) break;
         const sub = await stripe.subscriptions.retrieve(typeof s.subscription === 'string' ? s.subscription : s.subscription.id);
         await record(sub, playerId);
+        break;
+      }
+      case 'charge.refunded': {
+        // A full refund of a one-off purchase takes Unlimited away again.
+        const ch = event.data.object as Stripe.Charge;
+        const pi = typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id;
+        if (!pi || !ch.refunded) break;
+        const { error } = await db.from('subscriptions').update({ status: 'refunded', updated_at: new Date().toISOString() })
+          .eq('subscription', pi).eq('status', 'lifetime');
+        if (error) throw error;
         break;
       }
       case 'customer.subscription.created':

@@ -12,8 +12,10 @@ function start() {
   const canvas = document.createElement('canvas');
   canvas.id = 'stage';
   canvas.setAttribute('aria-hidden', 'true');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
-  let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+  // Always smooth edges, at up to twice the screen's resolution, so text and edges stay sharp on phones.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
   renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -26,7 +28,7 @@ function start() {
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 40);
 
   // ---------------------------------------------------------------- Lights
-  scene.add(new THREE.HemisphereLight(0x8fa0ff, 0x0a0a0a, 0.55));
+  scene.add(new THREE.HemisphereLight(0xc8d2ff, 0x101014, 0.6));
   const key = new THREE.DirectionalLight(0xffe2c4, 1.6);
   key.position.set(1.5, 3.5, 4);
   scene.add(key);
@@ -37,7 +39,7 @@ function start() {
   spot.position.set(0, 6, 0.4);
   spot.target.position.set(0, 0.8, -0.4);
   scene.add(spot, spot.target);
-  const glow = new THREE.PointLight(AMBER, 7, 7, 1.5);
+  const glow = new THREE.PointLight(AMBER, 3.5, 7, 1.5);
   glow.position.set(0, 1.1, 0);
   scene.add(glow);
   // Two coloured spotlights that sweep the back of the room.
@@ -72,7 +74,7 @@ function start() {
   // ---------------------------------------------------------------- Table
   const TABLE_Y = 0.8;
   const table = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.05, 0.1, 72), new THREE.MeshStandardMaterial({ color: 0x0d0f17, metalness: 0.75, roughness: 0.28 }));
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.05, 0.1, 72), new THREE.MeshStandardMaterial({ color: 0x10131c, metalness: 0.45, roughness: 0.62 }));
   top.position.y = TABLE_Y - 0.05;
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, TABLE_Y - 0.1, 24), new THREE.MeshStandardMaterial({ color: 0x0a0b10, metalness: 0.6, roughness: 0.4 }));
   stem.position.y = (TABLE_Y - 0.1) / 2;
@@ -304,10 +306,13 @@ function start() {
   // During a question the camera sits at the table. The host holds up a whiteboard with the question,
   // four answer cards are dealt to you, and your hands pick one up to look at before you lock it in.
   const BOARD_W = 1.68, BOARD_H = 0.93;
-  const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 566;
-  const boardTex = new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = 4;
+  // Text surfaces are drawn at twice their layout size and are unlit (MeshBasicMaterial, no tone mapping),
+  // so the studio lights, glare and the "final answer?" dimming never touch the question or the answers.
+  const TXS = 2;
+  const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024 * TXS; boardCanvas.height = 566 * TXS;
+  const boardTex = new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = MAX_ANISO;
   const board = new THREE.Group();
-  const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.35, metalness: 0 }));
+  const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false }));
   const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.06, BOARD_H + 0.06, 0.03), new THREE.MeshStandardMaterial({ color: 0x23262f, metalness: 0.6, roughness: 0.35 }));
   boardFrame.position.z = -0.017;
   const tray = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W * 0.6, 0.025, 0.05), boardFrame.material); tray.position.set(0, -BOARD_H / 2 - 0.04, 0.02);
@@ -343,27 +348,26 @@ function start() {
     return { size, lines };
   }
   const MARKER = (s) => `700 ${s}px Kalam, "Comic Sans MS", "Segoe Print", cursive`;
+  // The question itself is in a clean, heavy sans: the clearest thing on the screen.
+  const QFONT = (s) => `800 ${s}px Inter, "Helvetica Neue", Arial, sans-serif`;
   let boardInfo = null;
   function drawBoard(info, mark) {
     boardInfo = info;
-    const g = boardCanvas.getContext('2d'), W = boardCanvas.width, H = boardCanvas.height;
+    const g = boardCanvas.getContext('2d'), W = 1024, H = 566;
+    g.setTransform(TXS, 0, 0, TXS, 0, 0);
     const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, info.golden ? '#fff6dc' : '#fbfaf6'); bg.addColorStop(1, info.golden ? '#f3dc9b' : '#eeebe3');
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     if (info.golden) { g.strokeStyle = '#c9962e'; g.lineWidth = 16; g.strokeRect(8, 8, W - 16, H - 16); }
-    // Faint smudges of old marker, like a real whiteboard.
-    g.globalAlpha = 0.05; g.fillStyle = '#4b5bd6';
-    for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(120 + i * 160, 560 - (i % 3) * 30, 90, 16, 0.1, 0, Math.PI * 2); g.fill(); }
-    g.globalAlpha = 1;
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    g.fillStyle = '#c0392b'; g.font = MARKER(38);
+    g.fillStyle = '#b8322a'; g.font = MARKER(40);
     g.fillText(info.meta || '', 48, 70);
     g.textAlign = 'right'; g.fillStyle = '#1d3f8f';
-    g.fillText(info.counter || '', W - 48, 70);
+    if (!mark) g.fillText(info.counter || '', W - 48, 70);
     g.textAlign = 'center';
     let top = 100, maxH = H - 130;
     if (info.flag) { g.font = '130px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; g.fillText(info.flag, W / 2, 225); top = 255; maxH = H - top - 30; }
-    const { size, lines } = fitText(g, info.text, W - 110, maxH - (mark ? 80 : 0), 92, 40, MARKER);
-    g.fillStyle = '#16244f';
+    const { size, lines } = fitText(g, info.text, W - 110, maxH - (mark ? 80 : 0), 84, 36, QFONT);
+    g.fillStyle = '#0c1430';
     const lh = size * 1.12, blockH = lines.length * lh;
     let y = top + Math.max(0, (maxH - (mark ? 80 : 0) - blockH) / 2) + size * 0.85;
     for (const l of lines) { g.fillText(l, W / 2, y); y += lh; }
@@ -371,8 +375,9 @@ function start() {
       g.lineWidth = 14; g.lineCap = 'round'; g.lineJoin = 'round';
       g.strokeStyle = mark.ok ? '#1e9e62' : '#d63a2f';
       g.beginPath();
-      if (mark.ok) { g.moveTo(W - 210, 150); g.lineTo(W - 165, 200); g.lineTo(W - 80, 95); }
-      else { g.moveTo(W - 200, 100); g.lineTo(W - 100, 200); g.moveTo(W - 100, 100); g.lineTo(W - 200, 200); }
+      // A tick or cross in the top corner, where the question number was, clear of the question.
+      if (mark.ok) { g.moveTo(W - 150, 52); g.lineTo(W - 118, 84); g.lineTo(W - 58, 18); }
+      else { g.moveTo(W - 140, 20); g.lineTo(W - 72, 88); g.moveTo(W - 72, 20); g.lineTo(W - 140, 88); }
       g.stroke();
       g.font = MARKER(52); g.fillStyle = '#1e9e62';
       const ans = `✓ ${mark.answer}`;
@@ -383,7 +388,7 @@ function start() {
     }
     boardTex.needsUpdate = true;
   }
-  if (document.fonts) document.fonts.load(MARKER(60)).then(() => { if (boardInfo) drawBoard(boardInfo); }).catch(() => {});
+  if (document.fonts) Promise.all([document.fonts.load(MARKER(60)), document.fonts.load(QFONT(60))]).then(() => { if (boardInfo) drawBoard(boardInfo); cards.forEach((c, i) => c.text && drawCard(c, i, c.text, c.gold)); }).catch(() => {});
 
   // Cards.
   const CARD_W = 0.36, CARD_H = 0.5;
@@ -412,13 +417,13 @@ function start() {
     g.fillText('TF', 180, 254);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
-  const backMat = new THREE.MeshStandardMaterial({ map: cardBackTexture(), roughness: 0.5, side: THREE.FrontSide });
+  const backMat = new THREE.MeshBasicMaterial({ map: cardBackTexture(), side: THREE.FrontSide });
   const LETTERS = 'ABCD';
   const cards = [0, 1, 2, 3].map((i) => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 712;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const c = document.createElement('canvas'); c.width = 512 * TXS; c.height = 712 * TXS;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO;
     const g = new THREE.Group();
-    const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, transparent: true });
+    const frontMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false });
     const front = new THREE.Mesh(cardGeo, frontMat);
     const back = new THREE.Mesh(cardGeo, backMat); back.rotation.y = Math.PI; back.position.z = -0.002;
     const glowMat = new THREE.MeshBasicMaterial({ color: GREEN.clone(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -429,9 +434,10 @@ function start() {
     scene.add(g);
     return { g, c, tex, frontMat, glowMat, text: '', slot: new THREE.Vector3(), slotRot: new THREE.Euler(), removed: false };
   });
-  const CARD_FONT = (s) => `600 ${s}px Fraunces, Georgia, "Times New Roman", serif`;
+  const CARD_FONT = (s) => `800 ${s}px Inter, "Helvetica Neue", Arial, sans-serif`;
   function drawCard(card, i, text, gold) {
     const g = card.c.getContext('2d'), W = 512, H = 712;
+    g.setTransform(TXS, 0, 0, TXS, 0, 0);
     g.clearRect(0, 0, W, H);
     const r = 40;
     g.fillStyle = gold ? '#fbefc8' : '#f7f2e6';
@@ -441,13 +447,15 @@ function start() {
     g.fillStyle = '#a8812c'; g.font = '700 74px Fraunces, Georgia, serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.fillText(LETTERS[i], 52, 118);
     g.save(); g.translate(W - 52, H - 118 + 74); g.rotate(Math.PI); g.textAlign = 'left'; g.fillText(LETTERS[i], 0, 0); g.restore();
-    g.textAlign = 'center'; g.fillStyle = '#1a1c24';
-    const { size, lines } = fitText(g, text, W - 110, H - 300, 84, 34, CARD_FONT, 1.1);
-    const lh = size * 1.1;
-    let y = H / 2 - (lines.length * lh) / 2 + size * 0.82;
+    // The answer sits in the top half of the card, so it reads even when the front row overlaps the back row.
+    g.textAlign = 'center'; g.fillStyle = '#0d0f16';
+    const boxTop = 138, boxH = 300;
+    const { size, lines } = fitText(g, text, W - 96, boxH, 76, 28, CARD_FONT, 1.08);
+    const lh = size * 1.08;
+    let y = boxTop + Math.max(0, (boxH - lines.length * lh) / 2) + size * 0.82;
     for (const l of lines) { g.fillText(l, W / 2, y); y += lh; }
     card.tex.needsUpdate = true;
-    card.text = text;
+    card.text = text; card.gold = gold;
   }
 
   // Your hands, resting on the table either side of the cards.
@@ -482,8 +490,11 @@ function start() {
 
   // Where everything goes for this screen shape.
   const seat = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60 };
+  // Where a picked-up card is held: low enough that the question board stays in view above it.
+  let inspectY = -0.28, inspectZ = -1.1;
   function seatLayout() {
     const portrait = camera.aspect < 0.95;
+    inspectY = portrait ? -0.3 : -0.27; inspectZ = portrait ? -1.1 : -1.15;
     if (portrait) {
       seat.pos.set(0, 2.0, 2.62); seat.look.set(0, 1.02, -0.2); seat.fov = 64;
       const xs = [-0.195, 0.195, -0.195, 0.195], zs = [0.92, 0.92, 1.36, 1.36];
@@ -503,7 +514,7 @@ function start() {
   function inspectPose(out) {
     // A spot just in front of your eyes, slightly low: where you'd hold a card to read it.
     camera.updateMatrixWorld();
-    out.pos = new THREE.Vector3(0, -0.14, -0.82).applyMatrix4(camera.matrixWorld);
+    out.pos = new THREE.Vector3(0, inspectY, inspectZ).applyMatrix4(camera.matrixWorld);
     out.quat = camera.getWorldQuaternion(camQ.clone());
     return out;
   }
@@ -658,7 +669,8 @@ function start() {
     const dim = 1 - 0.6 * tension;
     key.intensity = BASE.key * dim; fill.intensity = BASE.fill * dim;
     if (hemi) hemi.intensity = (scene.environment ? 0.22 : BASE.hemi) * dim;
-    spot.intensity = BASE.spot * (1 + 0.3 * tension);
+    // At the table the overhead spot is softer, so it never makes a glare patch near the cards.
+    spot.intensity = BASE.spot * (seated ? 0.55 : 1) * (1 + 0.2 * tension);
     spot.target.position.lerpVectors(spotHome, spotCards, seated ? tension : 0);
     beams.forEach((b, i) => {
       const sweep = 1 - tension;
@@ -668,7 +680,7 @@ function start() {
       b.mat.opacity = (0.1 + 0.16 * flashBeams) * (0.55 + 0.45 * dim) * (fx.bloom ? 1 : 1.25);
     });
     if (bloomPass && now > bloomFrom && bloomPass.strength < 0.55) bloomPass.strength = Math.min(0.55, (now - bloomFrom) / 2500);
-    wallScreen.material.color.setScalar(seated ? 0.9 : 1.6);
+    wallScreen.material.color.setScalar(seated ? 0.85 : 1.12); // bright enough to glow, never a white blur
     if (now - wallLast > 66) { wallLast = now; drawWall(now, cur.color); }
     if (confetti.visible) {
       for (let i = 0; i < CONF; i++) {
@@ -700,7 +712,7 @@ function start() {
       scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
       scene.environmentIntensity = 0.35;
       renderer.toneMappingExposure = 0.92;
-      BASE.spot = 28; BASE.key = 1.1;
+      BASE.spot = 17; BASE.key = 1.25;
       pm.dispose();
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
@@ -787,7 +799,7 @@ function start() {
     const dt = Math.min(0.05, (now - last) / 1000);
     frames++; slowSum += now - last;
     if (frames === 60) {
-      if (slowSum / 60 > 24 && !window.TF_KEEP_FX && !lighten() && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
+      if (slowSum / 60 > 24 && !window.TF_KEEP_FX && !lighten() && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
       frames = 0; slowSum = 0;
     }
     last = now;
@@ -878,6 +890,7 @@ function start() {
       pos.array[i * 3 + 1] = y;
     }
     pos.needsUpdate = true;
+    dust.visible = !seated; // nothing floats between you and the question
 
     // Camera: at the table during questions (with a little head movement), else the studio view.
     if (!walking) {

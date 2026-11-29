@@ -1,4 +1,5 @@
--- TenFold launch: paid Unlimited (kept by the server, written only by the Stripe webhook),
+-- TenFold launch: paid Unlimited (kept by the server, written only by the Stripe webhook; a one-off
+-- purchase is recorded as status 'lifetime', older monthly subscriptions as Stripe's own statuses),
 -- deleting your own account, first-party usage stats, and the owner's stats screen.
 -- Run after 11_daily.sql. Safe to run more than once.
 
@@ -25,7 +26,7 @@ revoke all on public.subscriptions from anon, authenticated;
 -- plus a day's grace.
 create or replace function public._tf_unlimited(p_uid uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when s.status in ('active', 'trialing', 'past_due')
+  select case when s.status in ('lifetime', 'active', 'trialing', 'past_due')
                 and (s.period_end is null or s.period_end + interval '1 day' > now())
          then jsonb_build_object('status', s.status, 'cancelling', s.cancelling, 'until', (extract(epoch from s.period_end) * 1000)::bigint)
          else null end
