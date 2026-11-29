@@ -3280,6 +3280,10 @@
       setTimeout(() => { el.remove(); if (o.onDone) o.onDone(); nextReveal(); }, 380);
     };
     el.querySelector('.reveal-prize .go').addEventListener('click', () => close(false));
+    // Once the prize is showing, a tap anywhere outside it (or Esc) also collects it.
+    el.addEventListener('click', (e) => { if (el.classList.contains('open') && !e.target.closest('.reveal-prize')) close(false); });
+    const onKey = (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { document.removeEventListener('keydown', onKey); close(false); } };
+    document.addEventListener('keydown', onKey);
     if (o.back) el.querySelector('.reveal-use').addEventListener('click', () => close(true));
   }
   function celebrateLevel() {
