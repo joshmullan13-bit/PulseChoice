@@ -1076,3 +1076,8 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
   background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 50px #000c; }
 .remind-card span { color: var(--muted); font-size: 13.5px; }
 .remind-card .two { margin-top: 6px; }
+.home-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 8px 0 4px; font-size: 12.5px; color: var(--muted); }
+.home-foot a { color: var(--muted); text-decoration: none; }
+.home-foot a:hover { color: var(--fg); text-decoration: underline; }
+.home-foot span { opacity: .7; }
+.doc-links { margin-top: 28px !important; font-size: 14px; }

@@ -826,6 +826,7 @@
         ${gamesRailHTML(true)}
         ${missionsHTML()}
         <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-remind">${icon('calendar')} ${remindersOn() ? 'Reminders on' : 'Streak reminders'}</button></div>
+        <footer class="home-foot"><a href="about.html">About</a><a href="mailto:josh.mullan13@gmail.com">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><span>Made in Belfast</span></footer>
       </section>`;
     bindGamesRail();
     $('btn-start').addEventListener('click', startDaily);
