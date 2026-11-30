@@ -31,7 +31,7 @@
      "offers":[{"@type":"Offer","price":"0","priceCurrency":"GBP","name":"Daily ten"},{"@type":"Offer","price":"3.99","priceCurrency":"GBP","name":"TenFold Unlimited"}],
      "publisher":{"@id":"https://tenfoldonline.com/#org"}},
     {"@type":"Organization","@id":"https://tenfoldonline.com/#org","name":"TenFold","url":"https://tenfoldonline.com/","logo":"https://tenfoldonline.com/icon-512.png",
-     "email":"josh.mullan13@gmail.com","founder":{"@type":"Person","name":"Josh Mullan"},
+     "founder":{"@type":"Person","name":"Josh Mullan"},"sameAs":["https://tenfoldonline.com/about.html"],
      "address":{"@type":"PostalAddress","addressLocality":"Belfast","addressRegion":"Northern Ireland","addressCountry":"GB"}}]}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -271,9 +271,10 @@
       </ul>
       <p class="fine">Your daily ten, streak and stats stay free forever.</p>
       <button class="go pay-btn" id="btn-subscribe" type="button">Unlock everything · <span id="pay-price">£3.99</span></button>
+      <div class="paypal-area" id="paypal-area" hidden><div id="paypal-buttons"></div><p class="fine center" id="paypal-note"></p></div>
       <button class="link-btn" id="btn-have-code" type="button">Have an unlock code?</button>
       <p class="fine center"><b>One payment. Yours for good.</b> No subscription, nothing to cancel.
-        Secure payment by Stripe. By paying you agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and ask for Unlimited to start straight away.</p>
+        Secure payment by PayPal. By paying you agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and ask for Unlimited to start straight away.</p>
     </div>
   </div>
 

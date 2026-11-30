@@ -86,6 +86,19 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname === '/auth/v1/logout') return send(res, 204);
     if (url.pathname === '/auth/v1/recover' && req.method === 'POST') { recoveries.push(await readBody(req)); return send(res, 200, {}); }
+    // A stand-in for the paypal Edge Function: makes an order, then "captures" it and records the purchase.
+    if (url.pathname === '/functions/v1/paypal' && req.method === 'POST') {
+      const c = claims(req), body = await readBody(req);
+      if (!c.sub) return send(res, 401, { error: 'Please sign in again.' });
+      if (userOf(c.sub).is_anonymous) return send(res, 403, { error: 'Create a free account first.' }); // like getUser(): the account as it is now
+      if (body.action === 'create') return send(res, 200, { id: `ORDER-${c.sub.slice(0, 8)}` });
+      if (body.action === 'capture') {
+        await pool.query(`insert into subscriptions(player_id, subscription, status) values ($1, $2, 'lifetime')
+          on conflict (player_id) do update set status = 'lifetime', subscription = excluded.subscription`, [c.sub, body.orderID]);
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 400, { error: 'Unknown action' });
+    }
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
     if (m && req.method === 'POST') {
       const args = await readBody(req);

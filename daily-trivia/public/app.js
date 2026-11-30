@@ -826,7 +826,7 @@
         ${gamesRailHTML(true)}
         ${missionsHTML()}
         <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-remind">${icon('calendar')} ${remindersOn() ? 'Reminders on' : 'Streak reminders'}</button></div>
-        <footer class="home-foot"><a href="about.html">About</a><a href="mailto:josh.mullan13@gmail.com">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><span>Made in Belfast</span></footer>
+        <footer class="home-foot"><a href="about.html">About</a><a href="about.html#contact">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><span>Made in Belfast</span></footer>
       </section>`;
     bindGamesRail();
     $('btn-start').addEventListener('click', startDaily);
@@ -2973,6 +2973,8 @@
   function openPaywall(what) {
     track('paywall', { what: what || null });
     hideModals();
+    $('btn-subscribe').hidden = false;
+    $('paypal-area').hidden = true;
     $('pay-reason').textContent = what ? `${what} is part of TenFold Unlimited.` : 'Your daily ten stays free. Everything else is Unlimited.';
     $('pay-price').textContent = PRICE;
     $('pay-count').textContent = fmt(IDX.n);
@@ -2981,7 +2983,7 @@
   // Buying Unlimited (one payment): you need an account first (so it follows you to every device), then it's
   // Stripe's checkout. Stripe tells our server (the stripe-webhook function) and get_me() unlocks it.
   async function startCheckout() {
-    if (!PAYMENT_LINK || !ONLINE) { toast("Unlimited isn't on sale yet. Check back soon!", 2600); return; }
+    if ((!PAYMENT_LINK && !PAYPAL_ID) || !ONLINE) { toast("Unlimited isn't on sale yet. Check back soon!", 2600); return; }
     const btn = $('btn-subscribe');
     btn.disabled = true;
     try {
@@ -2991,6 +2993,7 @@
         openAccount('signup', 'First, a free account, so Unlimited is yours on every phone and computer you sign in on. Already have one? Tap "Sign in".');
         return;
       }
+      if (PAYPAL_ID) return showPayPal();
       const { data } = await online.sb.auth.getUser();
       const u = new URL(PAYMENT_LINK);
       u.searchParams.set('client_reference_id', data.user.id);
@@ -3009,6 +3012,60 @@
   function subscribe(e) {
     e.preventDefault();
     startCheckout();
+  }
+  // PayPal: its buttons appear in the paywall (PayPal account, or a debit or credit card without one).
+  // Our paypal Edge Function makes the order and takes the payment, then switches Unlimited on.
+  const PAYPAL_ID = CFG.paypalClientId || '';
+  let paypalReady = null;
+  async function payFn(body) {
+    const { data, error } = await online.sb.functions.invoke('paypal', { body });
+    if (error) {
+      let msg = "PayPal couldn't connect. Please try again.";
+      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch { /* keep the default */ }
+      throw new AppError(msg);
+    }
+    return data;
+  }
+  async function showPayPal() {
+    if (isPremium()) { toast('You already have Unlimited 🎉', 2600); return; }
+    if ($('modal-pay').hidden) openPaywall();
+    $('btn-subscribe').hidden = true;
+    $('paypal-area').hidden = false;
+    $('paypal-note').textContent = 'Loading secure checkout…';
+    try {
+      paypalReady = paypalReady || loadScript(`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_ID)}&currency=GBP&intent=capture&components=buttons&disable-funding=paylater,credit`);
+      await paypalReady;
+    } catch {
+      paypalReady = null;
+      $('paypal-note').textContent = "PayPal didn't load. Check your connection and try again.";
+      $('btn-subscribe').hidden = false;
+      return;
+    }
+    const box = $('paypal-buttons');
+    box.innerHTML = '';
+    $('paypal-note').textContent = 'Pay with PayPal, or with a debit or credit card. No PayPal account needed.';
+    window.paypal.Buttons({
+      style: { layout: 'vertical', color: 'gold', shape: 'pill', label: 'pay', height: 48 },
+      createOrder: async () => {
+        track('checkout');
+        const d = await payFn({ action: 'create' });
+        if (d.already) { checkPaid(true); throw new AppError('You already have Unlimited'); }
+        return d.id;
+      },
+      onApprove: async (data) => {
+        $('paypal-note').textContent = 'Confirming your payment…';
+        try {
+          await payFn({ action: 'capture', orderID: data.orderID });
+          hideModals();
+          await checkPaid(true);
+        } catch (err) {
+          $('paypal-note').textContent = err.message || "The payment didn't go through. You haven't been charged.";
+        }
+      },
+      onCancel: () => { $('paypal-note').textContent = "No problem, you haven't been charged."; },
+      onError: (err) => { $('paypal-note').textContent = err instanceof AppError ? err.message : 'PayPal hit a snag. Please try again.'; },
+    }).render(box).then(() => $('paypal-area').scrollIntoView({ block: 'center', behavior: 'smooth' }))
+      .catch(() => { $('paypal-note').textContent = "PayPal didn't load. Please try again."; });
   }
   // Read the player's paid Unlimited and owner flag from get_me(). Returns the player (or null
   // when they have no leaderboard name yet).

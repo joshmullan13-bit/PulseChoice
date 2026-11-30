@@ -1081,3 +1081,7 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
 .home-foot a:hover { color: var(--fg); text-decoration: underline; }
 .home-foot span { opacity: .7; }
 .doc-links { margin-top: 28px !important; font-size: 14px; }
+.paypal-area { display: flex; flex-direction: column; gap: 8px; }
+.paypal-area[hidden] { display: none; }
+#paypal-buttons { min-height: 100px; background: #fff; border-radius: 16px; padding: 12px 12px 4px; }
+.pay .pay-btn[hidden] { display: none; }

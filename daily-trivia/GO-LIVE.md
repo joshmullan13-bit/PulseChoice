@@ -45,7 +45,27 @@ Unlimited switches on, then repeat it in live mode (step B9).
    insert into public.owners select id from auth.users where email = 'YOUR EMAIL HERE';
    ```
 
-### B. Stripe
+### B. PayPal (recommended)
+Players pay £3.99 once with their PayPal account, or with a debit or credit card (no PayPal account needed).
+1. Make a **PayPal Business** account at paypal.com/uk/business (free; you can upgrade a personal account). Confirm
+   your email and link your bank account.
+2. Go to **developer.paypal.com**, log in with that account, and open **Apps & Credentials**.
+   Start on the **Sandbox** tab (test money) and click **Create App** (name: TenFold, type: Merchant).
+   You'll see a **Client ID** and a **Secret**.
+3. **Supabase → Edge Functions → Secrets**: add `PAYPAL_CLIENT_ID` = the Client ID, `PAYPAL_SECRET` = the Secret,
+   and `PAYPAL_ENV` = `sandbox`. **Never put the Secret anywhere else.**
+4. **Supabase → Edge Functions → Deploy a new function → Via editor**: name it `paypal`, paste in
+   `supabase/functions/paypal/index.ts`, **Deploy**. Leave **Enforce JWT verification** ON.
+5. Put the **Client ID** (not the secret) in `paypalClientId` in `public/config.js`, or send it to Claude. It's public.
+6. Test: make an account in the game, tap Unlock everything, and pay with a sandbox test buyer
+   (developer.paypal.com → Testing tools → Sandbox accounts lists a "Personal" buyer with a password).
+   Unlimited should switch on, and a row with status `lifetime` appears in **Table Editor → subscriptions**.
+7. Going live: switch to the **Live** tab in Apps & Credentials, create the app there, and replace the three secrets
+   (`PAYPAL_ENV` = `live`) and the Client ID in config.js with the live ones.
+Refunds: refund in PayPal as normal, then in the **SQL Editor** run
+`update subscriptions set status = 'refunded' where subscription = 'THE-PAYPAL-CAPTURE-ID';` to take Unlimited away.
+
+### B2. Stripe (alternative)
 Unlimited is **one payment of £3.99**, kept for good: no subscription.
 1. Make a [Stripe](https://dashboard.stripe.com) account and fill in your business and bank details.
    In **Settings → Business → Public details** add `https://tenfoldonline.com/terms.html` as your terms of service
