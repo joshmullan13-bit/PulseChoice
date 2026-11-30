@@ -704,7 +704,7 @@ function start() {
     scene.add(beam, head);
     return { beam, mat, phase: i * 1.7 + (i % 2) * 0.6, x };
   });
-  let tension = 0, tensionWant = 0, flashBeams = 0, jolt = 0;
+  let tension = 0, tensionWant = 0, flashBeams = 0, jolt = 0, punch = 0;
 
   // ---------------------------------------------------------------- The TenFold stage
   // A tiered round stage with gold trim and glowing edges under the host and your table, a big
@@ -906,6 +906,9 @@ function start() {
   let santaOn = false, santa = null; // santa: whichever detailed host is showing now
   const santaMats = [];
   const SANTA_Y = 0.3;
+  // In the studio he stands behind the table (it's 2m across), so it hides him from the thighs down like a real
+  // host's desk; when you sit down to play he steps up close. Standing inside the table cut his legs off at the shin.
+  const HOST_STAND_Z = -0.8, HOST_SIT_Z = 0.05;
   const hostFailed = {};
   function showSanta() {
     const want = santaOn ? 'xmas' : 'normal';
@@ -927,7 +930,7 @@ function start() {
       new GLTFLoader().load(HOST_MODELS[kind], (g) => {
         const m = g.scene;
         m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) o.material.envMapIntensity = 0.6; } });
-        m.position.set(0, SANTA_Y, 0.05);
+        m.position.set(0, SANTA_Y, seated ? HOST_SIT_Z : HOST_STAND_Z);
         m.visible = false;
         host.add(m);
         hostModels[kind] = m;
@@ -1071,6 +1074,7 @@ function start() {
       const talkingNow = performance.now() < talkUntil || (voiceLevel && voiceLevel() > 0.05);
       santa.rotation.set(body.rotation.x * 0.7 + (talkingNow ? Math.sin(t * 9) * 0.012 : 0), body.rotation.y, body.rotation.z);
       santa.position.y = SANTA_Y + Math.sin(t * 1.6) * 0.004;
+      santa.position.z += ((seated ? HOST_SIT_Z : HOST_STAND_Z) - santa.position.z) * damp(0.08, dt);
       santa.scale.set(1, 1 + Math.sin(t * 1.6) * 0.004, 1);
       const lum = seated ? 1 : 0.72; // the studio spot is fierce on a white beard
       if (santaMats[0] && Math.abs(santaMats[0].color.r - lum) > 0.01) santaMats.forEach((m) => m.color.setScalar(lum));
@@ -1138,8 +1142,10 @@ function start() {
       camPos.lerp(camWant, damp(seated ? 0.02 : 0.25, dt));
       camLook.lerp(lookWant, damp(seated ? 0.02 : 0.25, dt));
     }
-    const fovWant = seated ? seat.fov : baseFov;
-    if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * damp(0.02, dt); camera.updateProjectionMatrix(); }
+    // A quick punch-in on a hot streak, easing back out: the camera "leans in" with the crowd.
+    const fovWant = (seated ? seat.fov : baseFov) - punch * (seated ? 3.2 : 4);
+    punch = Math.max(0, punch - dt * 1.4);
+    if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * damp(punch > 0 ? 0.0005 : 0.02, dt); camera.updateProjectionMatrix(); }
     // On wide screens the studio view is shifted left (game panel on the right); at the table it's centred.
     const wantOffset = wide && !seated, hasOffset = !!(camera.view && camera.view.enabled);
     if (wantOffset !== hasOffset) {
@@ -1176,11 +1182,14 @@ function start() {
       else if (name === 'question') { target.color.copy(AMBER).lerp(WHITE, 0.08); target.glow = 8; }
       else { target.color.copy(AMBER); target.glow = 6.5; }
     },
-    react(kind) {
+    react(kind, streak = 0) {
       const now = performance.now();
       flashColor = kind === 'right' ? GREEN : RED;
-      flashUntil = now + 650;
-      flashBeams = 1;
+      // The studio gets louder with every right answer in a row: longer flash, brighter beams, a camera punch-in.
+      const hot = kind === 'right' ? Math.min(3, Math.max(0, streak - 1)) : 0;
+      flashUntil = now + 650 + hot * 250;
+      flashBeams = 1 + hot * 0.35;
+      if (hot > 0 && !reduceMotion()) punch = Math.min(1, 0.45 + hot * 0.18);
       if (kind === 'right') { nodUntil = now + 700; smileUntil = now + 1600; if (Math.random() < 0.55) Stage.gesture(Math.random() < 0.7 ? 'pump' : 'clap', 1100); }
       else { shakeUntil = now + 600; frownUntil = now + 1500; Stage.gesture(Math.random() < 0.5 ? 'wince' : 'shrug', 1100); }
     },

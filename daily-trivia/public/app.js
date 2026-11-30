@@ -1002,7 +1002,7 @@
         box.classList.toggle('warn', t <= 10 && t > 5);
         box.classList.toggle('danger', t <= 5 && !frozen);
       }
-      if (t <= 5 && !frozen && sec !== lastTickSec && sec > 0) { lastTickSec = sec; sfx('tick'); if (isFinal(run) || isGolden(run)) Studio.heartbeat(); }
+      if (t <= 5 && !frozen && sec !== lastTickSec && sec > 0) { lastTickSec = sec; sfx('tick'); buzz(sec <= 3 ? [18, 90, 12] : 10); if (isFinal(run) || isGolden(run)) Studio.heartbeat(); }
       if (t <= 0) return answer(-1);
       raf = requestAnimationFrame(tick);
     };
@@ -1214,7 +1214,7 @@
     const comboEl = $('combo');
     comboEl.textContent = comboText();
     comboEl.classList.toggle('on', run.combo >= 2);
-    stage('react', ok ? 'right' : 'wrong');
+    stage('react', ok ? 'right' : 'wrong', ok ? run.combo || 0 : 0);
     // The host reacts: big moments always, everyday answers often (not every time, so it stays fresh).
     const ctxQ = lastQ || {};
     lastQ = null;
