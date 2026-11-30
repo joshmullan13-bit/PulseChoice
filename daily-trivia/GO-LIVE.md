@@ -45,6 +45,10 @@ Unlimited switches on, then repeat it in live mode (step B9).
    insert into public.owners select id from auth.users where email = 'YOUR EMAIL HERE';
    ```
 
+**Then run `supabase/14_server_access.sql`** in the SQL Editor. Newer Supabase projects don't let the server functions
+use new tables until you do ("permission denied for table subscriptions" in a function's logs means this step is missing).
+Secret names must match exactly (capitals and underscores), e.g. `STRIPE_SECRET_KEY`, not a name of your own.
+
 ### B. PayPal (recommended)
 Players pay £3.99 once with their PayPal account, or with a debit or credit card (no PayPal account needed).
 1. Make a **PayPal Business** account at paypal.com/uk/business (free; you can upgrade a personal account). Confirm
