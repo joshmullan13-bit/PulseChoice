@@ -98,4 +98,14 @@ w = writes.pop()!;
 ok(r.status === 200 && w.method === 'PATCH' && /subscription=eq.pi_1/.test(w.url) && (w.body as any).status === 'refunded', 'a full refund takes Unlimited away');
 r = await send({ id: 'evt_12', type: 'charge.refunded', data: { object: { id: 'ch_2', payment_intent: 'pi_1', refunded: false } } });
 ok(r.status === 200 && writes.length === 0, 'a part refund keeps it');
+r = await send({ id: 'evt_13', type: 'charge.dispute.created', data: { object: { id: 'dp_1', object: 'dispute', payment_intent: 'pi_2', status: 'needs_response' } } });
+w = writes.pop()!;
+// deno-lint-ignore no-explicit-any
+ok(r.status === 200 && w.method === 'PATCH' && /subscription=eq.pi_2/.test(w.url) && /status=eq.lifetime/.test(w.url) && (w.body as any).status === 'disputed', 'a chargeback takes Unlimited away');
+r = await send({ id: 'evt_14', type: 'charge.dispute.closed', data: { object: { id: 'dp_1', object: 'dispute', payment_intent: 'pi_2', status: 'lost' } } });
+ok(r.status === 200 && writes.length === 0, 'a lost chargeback keeps it away');
+r = await send({ id: 'evt_15', type: 'charge.dispute.closed', data: { object: { id: 'dp_2', object: 'dispute', payment_intent: 'pi_2', status: 'won' } } });
+w = writes.pop()!;
+// deno-lint-ignore no-explicit-any
+ok(r.status === 200 && /status=eq.disputed/.test(w.url) && (w.body as any).status === 'lifetime', 'a won chargeback gives it back');
 console.log(`\n${passed} checks passed`);

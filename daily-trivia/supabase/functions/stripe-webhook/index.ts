@@ -99,6 +99,19 @@ Deno.serve(async (req) => {
         if (error) throw error;
         break;
       }
+      case 'charge.dispute.created':
+      case 'charge.dispute.closed': {
+        // A chargeback takes Unlimited away; it comes back only if the dispute is won.
+        const d = event.data.object as Stripe.Dispute;
+        const pi = typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id;
+        if (!pi) break;
+        const won = event.type === 'charge.dispute.closed' && d.status === 'won';
+        if (event.type === 'charge.dispute.closed' && !won) break;
+        const { error } = await db.from('subscriptions').update({ status: won ? 'lifetime' : 'disputed', updated_at: new Date().toISOString() })
+          .eq('subscription', pi).eq('status', won ? 'disputed' : 'lifetime');
+        if (error) throw error;
+        break;
+      }
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted':

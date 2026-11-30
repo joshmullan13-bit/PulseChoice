@@ -92,7 +92,8 @@ Unlimited is **one payment of £3.99**, kept for good: no subscription.
    function's settings and switch **Enforce JWT verification** (Verify JWT) **off**: Stripe signs its requests instead.
    Its URL is `https://<your-project>.supabase.co/functions/v1/stripe-webhook`.
 5. **Stripe → Developers → Webhooks → Add endpoint** (or Workbench → Webhooks → Add destination): that URL, with these events:
-   `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`.
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`,
+   `charge.dispute.created` and `charge.dispute.closed` (a chargeback takes Unlimited away until the dispute is won).
    Copy its **signing secret** (`whsec_...`).
 6. **Stripe → Developers → API keys → Create restricted key**: name it "TenFold webhook" and give it read-only access to
    **Checkout Sessions** and **Subscriptions** (everything else **None**). Copy it (`rk_...`).

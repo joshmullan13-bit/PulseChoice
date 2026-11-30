@@ -3091,6 +3091,7 @@
   // PayPal: its buttons appear in the paywall (PayPal account, or a debit or credit card without one).
   // Our paypal Edge Function makes the order and takes the payment, then switches Unlimited on.
   const PAYPAL_ID = CFG.paypalClientId || '';
+  { const by = document.getElementById('pay-by'); if (by && PAYPAL_ID) by.textContent = 'PayPal'; }
   let paypalReady = null;
   async function payFn(body) {
     const { data, error } = await online.sb.functions.invoke('paypal', { body });
