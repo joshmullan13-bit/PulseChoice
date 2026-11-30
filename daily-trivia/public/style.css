@@ -1085,3 +1085,13 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
 .paypal-area[hidden] { display: none; }
 #paypal-buttons { min-height: 100px; background: #fff; border-radius: 16px; padding: 12px 12px 4px; }
 .pay .pay-btn[hidden] { display: none; }
+.pay-wallets { display: flex; flex-direction: column; gap: 10px; }
+.pay-wallets:empty { display: none; }
+.wallet-btn { width: 100%; height: 48px; border-radius: 24px; overflow: hidden; }
+.wallet-btn.gpay > * { width: 100%; height: 100%; }
+.wallet-btn.applepay { border: 0; cursor: pointer; background: #000; -webkit-appearance: -apple-pay-button; appearance: -apple-pay-button;
+  -apple-pay-button-type: pay; -apple-pay-button-style: black; }
+@supports not (-webkit-appearance: -apple-pay-button) {
+  .wallet-btn.applepay::after { content: ' Pay'; color: #fff; font-weight: 700; font-size: 18px; }
+  .wallet-btn.applepay::before { content: ''; color: #fff; font-size: 20px; }
+}

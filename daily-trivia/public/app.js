@@ -3013,6 +3013,81 @@
     e.preventDefault();
     startCheckout();
   }
+  // After any successful payment: close the paywall and switch Unlimited on.
+  async function paid() {
+    hideModals();
+    await checkPaid(true);
+  }
+  // Google Pay and Apple Pay, through PayPal. Each button only appears where it works (Google Pay on
+  // Android and Chrome, Apple Pay on iPhone, iPad and Safari on a Mac) and once enabled in PayPal.
+  const PAY_LIVE = CFG.paypalEnv === 'live';
+  async function setupGooglePay() {
+    if (!window.paypal || !window.paypal.Googlepay) return;
+    await loadScript('https://pay.google.com/gp/p/js/pay.js');
+    const gp = window.paypal.Googlepay();
+    const cfg = await gp.config();
+    if (!cfg || cfg.isEligible === false) return;
+    const client = new window.google.payments.api.PaymentsClient({ environment: PAY_LIVE ? 'PRODUCTION' : 'TEST' });
+    const base = { apiVersion: 2, apiVersionMinor: 0, allowedPaymentMethods: cfg.allowedPaymentMethods };
+    const ready = await client.isReadyToPay(base);
+    if (!ready || !ready.result) return;
+    const button = client.createButton({
+      buttonColor: 'black', buttonType: 'pay', buttonSizeMode: 'fill', buttonRadius: 24,
+      onClick: async () => {
+        try {
+          track('checkout', { via: 'googlepay' });
+          const data = await client.loadPaymentData({ ...base, merchantInfo: cfg.merchantInfo,
+            transactionInfo: { countryCode: 'GB', currencyCode: 'GBP', totalPriceStatus: 'FINAL', totalPrice: '3.99', totalPriceLabel: 'TenFold Unlimited' } });
+          $('paypal-note').textContent = 'Confirming your payment…';
+          const { id } = await payFn({ action: 'create' });
+          const r = await gp.confirmOrder({ orderId: id, paymentMethodData: data.paymentMethodData });
+          if (r && r.status === 'PAYER_ACTION_REQUIRED') await gp.initiatePayerAction({ orderId: id });
+          await payFn({ action: 'capture', orderID: id });
+          await paid();
+        } catch (err) {
+          if (err && err.statusCode === 'CANCELED') { $('paypal-note').textContent = "No problem, you haven't been charged."; return; }
+          $('paypal-note').textContent = err instanceof AppError ? err.message : "Google Pay didn't go through. You haven't been charged.";
+        }
+      },
+    });
+    const wrap = document.createElement('div'); wrap.className = 'wallet-btn gpay';
+    wrap.appendChild(button);
+    $('pay-wallets').appendChild(wrap);
+  }
+  async function setupApplePay() {
+    const APS = window.ApplePaySession;
+    if (!window.paypal || !window.paypal.Applepay || !APS || !APS.canMakePayments()) return;
+    const ap = window.paypal.Applepay();
+    const cfg = await ap.config();
+    if (!cfg || cfg.isEligible === false) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'wallet-btn applepay'; b.setAttribute('aria-label', 'Pay with Apple Pay');
+    b.addEventListener('click', () => {
+      track('checkout', { via: 'applepay' });
+      // Apple needs the payment sheet opened straight from the tap.
+      const session = new APS(4, { countryCode: 'GB', currencyCode: 'GBP', merchantCapabilities: cfg.merchantCapabilities,
+        supportedNetworks: cfg.supportedNetworks, requiredBillingContactFields: ['postalAddress'],
+        total: { label: 'TenFold Unlimited', amount: '3.99', type: 'final' } });
+      session.onvalidatemerchant = (e) => {
+        ap.validateMerchant({ validationUrl: e.validationURL }).then((v) => session.completeMerchantValidation(v.merchantSession)).catch(() => session.abort());
+      };
+      session.onpaymentauthorized = async (e) => {
+        try {
+          const { id } = await payFn({ action: 'create' });
+          await ap.confirmOrder({ orderId: id, token: e.payment.token, billingContact: e.payment.billingContact });
+          await payFn({ action: 'capture', orderID: id });
+          session.completePayment(APS.STATUS_SUCCESS);
+          await paid();
+        } catch (err) {
+          session.completePayment(APS.STATUS_FAILURE);
+          $('paypal-note').textContent = err instanceof AppError ? err.message : "Apple Pay didn't go through. You haven't been charged.";
+        }
+      };
+      session.oncancel = () => { $('paypal-note').textContent = "No problem, you haven't been charged."; };
+      session.begin();
+    });
+    $('pay-wallets').prepend(b);
+  }
   // PayPal: its buttons appear in the paywall (PayPal account, or a debit or credit card without one).
   // Our paypal Edge Function makes the order and takes the payment, then switches Unlimited on.
   const PAYPAL_ID = CFG.paypalClientId || '';
@@ -3033,7 +3108,7 @@
     $('paypal-area').hidden = false;
     $('paypal-note').textContent = 'Loading secure checkout…';
     try {
-      paypalReady = paypalReady || loadScript(`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_ID)}&currency=GBP&intent=capture&components=buttons&disable-funding=paylater,credit`);
+      paypalReady = paypalReady || loadScript(`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_ID)}&currency=GBP&intent=capture&components=buttons,googlepay,applepay&disable-funding=paylater,credit`);
       await paypalReady;
     } catch {
       paypalReady = null;
@@ -3043,7 +3118,10 @@
     }
     const box = $('paypal-buttons');
     box.innerHTML = '';
+    $('pay-wallets').innerHTML = '';
     $('paypal-note').textContent = 'Pay with PayPal, or with a debit or credit card. No PayPal account needed.';
+    setupApplePay().catch(() => {});
+    setupGooglePay().catch(() => {});
     window.paypal.Buttons({
       style: { layout: 'vertical', color: 'gold', shape: 'pill', label: 'pay', height: 48 },
       createOrder: async () => {
@@ -3056,8 +3134,7 @@
         $('paypal-note').textContent = 'Confirming your payment…';
         try {
           await payFn({ action: 'capture', orderID: data.orderID });
-          hideModals();
-          await checkPaid(true);
+          await paid();
         } catch (err) {
           $('paypal-note').textContent = err.message || "The payment didn't go through. You haven't been charged.";
         }

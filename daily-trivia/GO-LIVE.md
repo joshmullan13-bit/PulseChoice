@@ -65,6 +65,17 @@ Players pay £3.99 once with their PayPal account, or with a debit or credit car
 Refunds: refund in PayPal as normal, then in the **SQL Editor** run
 `update subscriptions set status = 'refunded' where subscription = 'THE-PAYPAL-CAPTURE-ID';` to take Unlimited away.
 
+**Google Pay and Apple Pay** (optional, shown above the PayPal buttons on phones that support them):
+1. In **developer.paypal.com → Apps & Credentials**, open your app and, under **Features**, tick **Google Pay** and
+   **Apple Pay**, then Save. Do this on the Sandbox app first, then the Live app. On Live, PayPal may ask you to apply for
+   **Advanced/Expanded Checkout** first; it's free and usually quick.
+2. Google Pay then just works: the button appears on Android phones and in Chrome when the player has a card saved.
+3. Apple Pay needs the domain checked: in PayPal, **Apple Pay → Manage → Add domain** → `tenfoldonline.com`, and download
+   the **domain association file** PayPal gives you. Save it as
+   `public/.well-known/apple-developer-merchantid-domain-association` (no file extension), or send it to Claude,
+   then click **Register** in PayPal once it's live. The button appears in Safari on iPhone, iPad and Mac.
+No code changes are needed for either: they use the same `paypal` function and the same £3.99 check.
+
 ### B2. Stripe (alternative)
 Unlimited is **one payment of £3.99**, kept for good: no subscription.
 1. Make a [Stripe](https://dashboard.stripe.com) account and fill in your business and bank details.
