@@ -1038,3 +1038,41 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
 .box-bonus { font-size: 12.5px; color: var(--muted); padding: 2px 2px 0; }
 .box-bonus.on { color: #ffb27a; }
 .box-bonus b { color: #ffd2a8; }
+
+/* ---------- Weekly League ---------- */
+.g-weekly { --g1: #ffcf5a; --g2: #8a4a14; }
+.div-badge { --dc: #c77b3f; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle at 35% 30%, #fff8, transparent 45%), var(--dc); color: #1a1206; box-shadow: 0 0 0 3px #ffffff1a, 0 6px 16px #0007; }
+.div-badge svg { width: 22px; height: 22px; }
+.div-badge.big { width: 76px; height: 76px; box-shadow: 0 0 0 4px #ffffff22, 0 0 40px color-mix(in srgb, var(--dc) 55%, transparent), 0 10px 26px #0008; }
+.div-badge.big svg { width: 38px; height: 38px; }
+.weekly-top { display: flex; align-items: center; gap: 16px; }
+.weekly-top .hub-title { margin: 2px 0; }
+.weekly-join { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; border: 1px dashed var(--line); background: var(--surface); }
+.weekly-join span { color: var(--muted); font-size: 13px; }
+.weekly-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.weekly-list li { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.weekly-list li b { flex: 1; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-list li em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wk-rank { width: 26px; text-align: center; font-weight: 800; color: var(--muted); }
+.weekly-list li.up { border-color: #3ccf8e55; background: linear-gradient(90deg, #3ccf8e1c, var(--surface) 60%); }
+.weekly-list li.up .wk-rank { color: #3ccf8e; }
+.weekly-list li.down { border-color: #ff6b6b44; background: linear-gradient(90deg, #ff6b6b16, var(--surface) 60%); }
+.weekly-list li.down .wk-rank { color: #ff8a80; }
+.weekly-list li.me { box-shadow: 0 0 0 2px var(--accent); }
+.wk-line { position: absolute; left: 12px; right: 12px; bottom: -7px; height: 0; border-top: 1px dashed; font-style: normal; font-size: 0; }
+.wk-line.up { border-color: #3ccf8e99; }
+.wk-line.down { border-color: #ff6b6b99; }
+.league-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.league-card[hidden] { display: none; }
+.league-card > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.league-card span { color: var(--muted); font-size: 12.5px; }
+
+/* ---------- Reminder offer ---------- */
+.remind-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; justify-content: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  transform: translateY(110%); transition: transform .35s cubic-bezier(.2, .9, .2, 1); pointer-events: none; }
+.remind-sheet.in { transform: none; }
+.remind-card { pointer-events: auto; width: min(460px, 100%); display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 50px #000c; }
+.remind-card span { color: var(--muted); font-size: 13.5px; }
+.remind-card .two { margin-top: 6px; }

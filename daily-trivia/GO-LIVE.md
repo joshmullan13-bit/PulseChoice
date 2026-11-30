@@ -72,6 +72,16 @@ Unlimited is **one payment of £3.99**, kept for good: no subscription.
    secret or setting above is wrong. A full refund in Stripe takes Unlimited away again.
 9. Then switch Stripe to live mode and repeat steps 2–7 with the live link, webhook and key.
 
+### E. Weekly leagues and streak reminders
+1. **SQL Editor**: run `supabase/13_engage.sql` (weekly leagues and reminders). Leagues work straight away.
+2. **Edge Functions → Deploy a new function → Via editor**: name it `send-reminders`, paste in
+   `supabase/functions/send-reminders/index.ts`, and **Deploy**. Leave **Enforce JWT verification** ON.
+   It makes its own notification keys the first time it runs, so there's nothing to copy.
+3. **Integrations → Cron → Create job**: name it `tenfold-reminders`, schedule `30 18 * * *` (6:30pm UTC, which is
+   6:30pm in winter and 7:30pm in summer in the UK), type **Supabase Edge Function**, function `send-reminders`, method POST.
+4. Run the job once by hand (**Run now**) so it makes its keys; players can then turn reminders on.
+   On iPhone, reminders need TenFold added to the home screen (Share → Add to Home Screen) and opened from there.
+
 ### C. Your details
 Fill in `[add your contact email here]` and `[your name or business name...]` in `public/privacy.html` and
 `public/terms.html`. Use an email you'll answer, such as `hello@tenfoldonline.com`.

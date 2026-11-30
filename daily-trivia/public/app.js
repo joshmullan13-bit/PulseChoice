@@ -29,7 +29,7 @@
   const LEVELS = ['Rookie', 'Curious', 'Sharp', 'Clever', 'Brainy', 'Scholar', 'Sage', 'Mastermind', 'Oracle', 'Legend'];
   const RANKS = [[0, 'Warming up'], [1500, 'Getting sharp'], [3000, 'Quick thinker'], [4500, 'Brainiac'], [6000, 'Genius'], [8000, 'Legendary']];
   const MODE_LABEL = { typeit: 'Type It', quick: 'Quick Ten', category: 'Topic', survival: 'Survival', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz' };
-  const VIEW_LABEL = { backs: 'Collection', owner: 'Your stats', board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
+  const VIEW_LABEL = { weekly: 'Weekly League', backs: 'Collection', owner: 'Your stats', board: 'Rankings', hub: 'Unlimited', cats: 'Unlimited', leagues: 'Leagues', league: 'League', leaguejoin: 'League', duels: 'Duels', duel: 'Duel', advent: 'Advent', pub: 'Pub Quiz', missions: 'Missions' };
   const BADGES = [
     ['first', '🌱', 'First steps', 'Finish your first daily ten'],
     ['streak3', '🔥', 'Warming up', 'Play 3 days in a row'],
@@ -736,6 +736,7 @@
     if (view === 'connect') return renderConnect();
     if (view === 'owner') return renderOwner();
     if (view === 'backs') return renderBacks();
+    if (view === 'weekly') return renderWeekly();
     if (SOCIAL_VIEWS[view]) return SOCIAL_VIEWS[view]();
     if (run.status === 'intro') return renderIntro();
     if (run.status === 'done') return renderDone(false);
@@ -768,7 +769,7 @@
   function gamesRailHTML(home) {
     const lockIco = isPremium() ? '' : `<em class="g-lock">${icon('lock')}</em>`;
     return `<div class="rail-head"><b>The ten is just the start</b><button class="link-btn rail-all" ${home ? 'id="btn-hub"' : ''}>${HUB_MODES.length} more games ${icon('infinity')}</button></div>
-      <div class="games-rail" id="games-rail">${HUB_MODES.map(([id, ico, name]) => `
+      <div class="games-rail" id="games-rail">${ONLINE ? `<button class="game-tile g-weekly" data-game="weekly"><i>${icon('trophy')}</i><b>Weekly League</b><span>Climb from Bronze to Legend</span></button>` : ''}${HUB_MODES.map(([id, ico, name]) => `
         <button class="game-tile g-${id}" data-game="${id}"><i>${icon(ico)}</i><b>${name}</b><span>${GAME_TAG[id] || ''}</span>${lockIco}</button>`).join('')}</div>`;
   }
   function bindGamesRail() {
@@ -780,6 +781,7 @@
       const b = e.target.closest('[data-game]');
       if (!b) return;
       const m = b.dataset.game, name = (HUB_MODES.find((x) => x[0] === m) || [])[2];
+      if (m === 'weekly') return go('weekly'); // free for everyone: your daily ten scores are your league points
       if (!needPremium(name)) return;
       if (m === 'category') return go('cats');
       if (m === 'quick' || m === 'survival' || m === 'typeit') return startExtra(m);
@@ -823,11 +825,11 @@
         </div>
         ${gamesRailHTML(true)}
         ${missionsHTML()}
-        <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-remind">${icon('calendar')} Daily reminder</button></div>
+        <div class="two"><button class="ghost" id="btn-board">${icon('trophy')} Rankings</button><button class="ghost" id="btn-remind">${icon('calendar')} ${remindersOn() ? 'Reminders on' : 'Streak reminders'}</button></div>
       </section>`;
     bindGamesRail();
     $('btn-start').addEventListener('click', startDaily);
-    $('btn-remind').addEventListener('click', () => downloadIcs('daily'));
+    $('btn-remind').addEventListener('click', () => (pushSupported() ? toggleReminders() : downloadIcs('daily')));
     if (ONLINE) loadLiveCount();
     $('btn-board').addEventListener('click', () => go('board'));
   }
@@ -1482,6 +1484,7 @@
         <div class="share-row"><button class="share-btn" id="btn-share">${icon('share')} Share score</button>
           ${daily && ONLINE ? `<button class="challenge-btn" id="btn-challenge">${icon('swords')} Challenge friends</button>` : ''}</div>
         <div class="next-row"><div class="next"><span>${daily ? 'Next ten in' : 'Next daily ten in'}</span><b id="countdown">--:--:--</b></div>${tomorrowHTML()}</div>
+        ${daily && ONLINE ? '<div class="league-card" id="league-card" hidden></div>' : ''}
         ${daily ? boxHTML() : ''}
         ${daily ? installHTML() : ''}
         ${daily ? keepPlaying : ''}
@@ -1517,7 +1520,8 @@
     });
     tickCountdown();
     renderHeader();
-    if (daily && r.online) { loadRankCard(); loadAnswerStats(); }
+    if (daily && r.online) { loadRankCard(); loadAnswerStats(); loadLeagueCard(); }
+    if (daily && fresh) setTimeout(() => offerReminders(), 6000);
     if (fresh) {
       sfx('finish');
       countTo($('final-score'), 0, r.score, 1400);
@@ -2680,7 +2684,7 @@
     const f = screen.querySelector('.features');
     if (f) f.addEventListener('click', (e) => { const b = e.target.closest('[data-feat]'); if (b) go(b.dataset.feat); });
     const rem = $('btn-remind');
-    if (rem) rem.addEventListener('click', () => downloadIcs('daily'));
+    if (rem) rem.addEventListener('click', () => (pushSupported() ? toggleReminders() : downloadIcs('daily')));
   }
   function streakRiskHTML() {
     const st = state.stats;
@@ -3355,6 +3359,153 @@
     save();
   }
 
+  // ---------- Weekly League (public, free) ----------
+  // Every week (Monday to Sunday) you're grouped with up to 30 players in your division; your daily ten
+  // scores are your points. The top 5 move up a division and the bottom 5 move down.
+  const DIVISIONS = [
+    ['Bronze', '#c77b3f'], ['Silver', '#b9c2cf'], ['Gold', '#f2c14e'], ['Platinum', '#7fd7d0'],
+    ['Emerald', '#3ccf8e'], ['Diamond', '#7cb8ff'], ['Champion', '#c58bff'], ['Legend', '#ff6b6b'],
+  ];
+  const divName = (d) => (DIVISIONS[d] || DIVISIONS[0])[0];
+  const divBadge = (d, big) => `<span class="div-badge ${big ? 'big' : ''}" style="--dc:${(DIVISIONS[d] || DIVISIONS[0])[1]}">${icon('trophy')}</span>`;
+  let weeklyCache = null;
+  async function fetchWeekly() {
+    await initOnline();
+    const d = await call('public_league');
+    weeklyCache = d;
+    if (d && d.result) showLeagueResult(d.result);
+    return d;
+  }
+  function showLeagueResult(r) {
+    const up = r.division_to > r.division_from, down = r.division_to < r.division_from;
+    showReveal({
+      icon: up ? '🏆' : down ? '📉' : '🛡️',
+      title: up ? `Promoted to ${divName(r.division_to)}!` : down ? `Down to ${divName(r.division_to)}` : `You stay in ${divName(r.division_to)}`,
+      sub: `Last week you finished #${r.rank} with ${fmt(r.points)} points. ${up ? 'A tougher league awaits!' : down ? 'Fight your way back up this week.' : 'Finish in the top 5 to move up.'}`,
+      cta: up ? 'Let\'s go!' : 'Okay',
+    });
+    track('league_result', { from: r.division_from, to: r.division_to, rank: r.rank });
+  }
+  const leftText = (ends) => {
+    const ms = new Date(ends) - Date.now();
+    if (ms <= 0) return 'Ending now';
+    const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4);
+    return d ? `${d}d ${h}h left` : h ? `${h}h ${m}m left` : `${m}m left`;
+  };
+  async function renderWeekly() {
+    lobby();
+    screen.innerHTML = `<section class="hub weekly"><div class="eyebrow">Weekly League</div><h2 class="hub-title">Loading…</h2></section>`;
+    if (!ONLINE) { screen.querySelector('.hub-title').textContent = 'Leagues need a connection.'; return; }
+    let d;
+    try {
+      if (!(await ensureName())) { go('run', state.run); return; }
+      d = await fetchWeekly();
+    } catch (err) { screen.querySelector('.hub-title').textContent = errText(err); return; }
+    if (view !== 'weekly') return;
+    const m = d.members || [], n = m.length, me = m.findIndex((x) => x.me);
+    const next = d.division < 7 ? divName(d.division + 1) : null, prev = d.division > 0 ? divName(d.division - 1) : null;
+    const zone = (i) => (i < d.promote && next ? 'up' : d.demote && i >= n - d.demote ? 'down' : '');
+    screen.innerHTML = `<section class="hub weekly">
+      <div class="weekly-top">${divBadge(d.division, true)}<div><div class="eyebrow">Weekly League</div>
+        <h2 class="hub-title">${divName(d.division)} League</h2><p class="fine">${leftText(d.ends_at)} · ${n} player${n === 1 ? '' : 's'}</p></div></div>
+      <p class="lede">${next ? `Top 5 move up to <b>${next}</b>.` : 'The top league. Stay on top!'} ${d.demote && prev ? `Bottom 5 drop to ${prev}.` : ''} Your daily ten scores are your points.</p>
+      ${d.joined ? '' : `<div class="weekly-join"><b>You're not in this week's league yet.</b><span>Play today's ten to join a group of up to 30 players.</span>
+        <button class="go" id="btn-weekly-play">Play today's ten</button></div>`}
+      ${n ? `<ol class="weekly-list">${m.map((x, i) => `<li class="${zone(i)} ${x.me ? 'me' : ''}"><span class="wk-rank">${i + 1}</span><b>${esc(x.name)}${x.me ? ' (you)' : ''}</b><em>${fmt(x.points)}</em>
+        ${i === d.promote - 1 && next && n > d.promote ? '<i class="wk-line up">Promotion zone</i>' : ''}${d.demote && i === n - d.demote - 1 ? '<i class="wk-line down">Demotion zone</i>' : ''}</li>`).join('')}</ol>` : ''}
+      ${me >= 0 ? `<p class="fine center">${me < d.promote && next ? '🔥 You\'re in the promotion zone. Keep playing to stay there!' : next ? `${fmt(Math.max(0, (m[Math.min(d.promote, n) - 1] || m[0]).points - m[me].points + 1))} points to the promotion zone.` : ''}</p>` : ''}
+      <button class="ghost" id="btn-weekly-home">Home</button></section>`;
+    if ($('btn-weekly-play')) $('btn-weekly-play').addEventListener('click', () => go('run', state.run));
+    $('btn-weekly-home').addEventListener('click', () => go('run', state.run));
+    track('league_view', { division: d.division, joined: d.joined });
+  }
+  // On the results screen: where today's score puts you this week.
+  async function loadLeagueCard() {
+    const el = $('league-card');
+    if (!el) return;
+    try {
+      const d = await fetchWeekly();
+      if (!d || d.need_name || !d.joined || !$('league-card')) return;
+      const m = d.members || [], i = m.findIndex((x) => x.me), next = d.division < 7 ? divName(d.division + 1) : null;
+      const gap = i >= d.promote && next ? (m[d.promote - 1].points - m[i].points + 1) : 0;
+      el.innerHTML = `${divBadge(d.division)}<div><b>#${i + 1} in ${divName(d.division)} League</b>
+        <span>${i < d.promote && next ? '🔥 Promotion zone! Keep it up.' : gap ? `${fmt(gap)} points to the promotion zone · ${leftText(d.ends_at)}` : leftText(d.ends_at)}</span></div>
+        <button class="small-btn" id="btn-league-open">View</button>`;
+      el.hidden = false;
+      $('btn-league-open').addEventListener('click', () => go('weekly'));
+    } catch { /* the league can wait */ }
+  }
+
+  // ---------- Streak reminders (phone notifications) ----------
+  // A notification at about 7pm UK time if you played yesterday but not yet today. On iPhone it needs
+  // TenFold on the home screen (Share, Add to Home Screen), which is when Safari allows notifications.
+  const pushSupported = () => ONLINE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const remindersOn = () => { try { return localStorage.getItem('tf:remind') === '1'; } catch { return false; } };
+  const b64url = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+  async function enableReminders() {
+    if (!pushSupported()) {
+      if (isIOS() && !isStandalone()) toast('On iPhone: tap Share, then Add to Home Screen. Open TenFold from there to turn reminders on.', 5200);
+      else downloadIcs('daily');
+      return false;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('Notifications are blocked. You can allow them in your browser settings.', 4200); return false; }
+      await initOnline();
+      const key = await call('push_public_key');
+      if (!key) { toast('Reminders are switching on soon. Try again later!', 3000); return false; }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64url(key) });
+      const j = sub.toJSON();
+      await call('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+      try { localStorage.setItem('tf:remind', '1'); } catch { /* ignore */ }
+      track('reminders_on');
+      toast('🔔 Reminders on. We\'ll nudge you at 7pm if your streak is at risk.', 3400);
+      return true;
+    } catch (err) {
+      toast(err instanceof AppError ? err.message : "Couldn't turn reminders on. Try again in a moment.", 3200);
+      return false;
+    } finally { refreshRemindUI(); }
+  }
+  async function disableReminders() {
+    try {
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (sub) { await initOnline(); await call('push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch { /* already off */ }
+    try { localStorage.removeItem('tf:remind'); } catch { /* ignore */ }
+    toast('Reminders off', 1800);
+    refreshRemindUI();
+  }
+  const toggleReminders = () => (remindersOn() ? disableReminders() : enableReminders());
+  function refreshRemindUI() {
+    const on = remindersOn();
+    if ($('set-remind')) $('set-remind').checked = on;
+    const b = $('btn-remind');
+    if (b) b.innerHTML = `${icon('calendar')} ${on ? 'Reminders on' : 'Streak reminders'}`;
+  }
+  // After a daily ten, once: offer the reminder (the moment you most want to keep your streak).
+  function offerReminders() {
+    let asked = false;
+    try { asked = !!localStorage.getItem('tf:remind-asked'); } catch { /* ignore */ }
+    if (asked || remindersOn() || view !== 'run' || run.status !== 'done' || !ONLINE) return;
+    if (pushSupported() && Notification.permission === 'denied') return;
+    try { localStorage.setItem('tf:remind-asked', '1'); } catch { /* ignore */ }
+    const el = document.createElement('div');
+    el.className = 'remind-sheet';
+    el.innerHTML = `<div class="remind-card"><b>🔔 Never lose your streak</b><span>Get one reminder at 7pm, only on days you haven't played yet.</span>
+      <div class="two"><button class="go" type="button" data-r="on">Remind me</button><button class="ghost" type="button" data-r="no">Not now</button></div></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('in'));
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-r]');
+      if (!b) return;
+      el.classList.remove('in'); setTimeout(() => el.remove(), 300);
+      track('remind_prompt', { yes: b.dataset.r === 'on' });
+      if (b.dataset.r === 'on') enableReminders();
+    });
+  }
+
   // ---------- "Add to your home screen" ----------
   // Shown under the daily ten's results to people playing in a browser tab. Chrome, Edge and Android
   // can install straight away; on iPhone it shows how (Share, then Add to Home Screen).
@@ -3494,6 +3645,8 @@
   $('del-form').addEventListener('submit', deleteEverything);
   $('btn-owner').addEventListener('click', () => { hideModals(); go('owner'); });
   $('btn-backs').addEventListener('click', () => { hideModals(); go('backs'); });
+  $('set-remind').addEventListener('change', (e) => { if (e.target.checked !== remindersOn()) toggleReminders(); });
+  refreshRemindUI();
   $('set-stats').addEventListener('change', (e) => { state.settings.stats = e.target.checked; save(); if (!e.target.checked) trackQ.length = 0; });
   $('btn-have-code').addEventListener('click', () => { hideModals(); $('modal-settings').hidden = false; $('code-input').focus(); });
   $('code-form').addEventListener('submit', async (e) => {

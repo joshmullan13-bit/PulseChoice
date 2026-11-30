@@ -98,6 +98,16 @@ Unlimited is a one-off £3.99 purchase.
   challenge/duel/league link). Players can switch it off in Settings. Owners (rows in `public.owners`) see
   Settings, "Owner stats": daily players, new players, plays, shares, sales funnel, sources and retention.
 
+## Weekly leagues and streak reminders
+- **Weekly League** (free, `supabase/13_engage.sql`): finish a daily ten and you join a group of up to 30 players in
+  your division (Bronze, Silver, Gold, Platinum, Emerald, Diamond, Champion, Legend). Points are the week's
+  daily-ten scores from the server. Weeks run Monday to Sunday; the top 5 move up and the bottom 5 move down (groups of
+  10 or more). Groups are settled the first time anyone opens the league after the week ends, and each player sees
+  their result once. Private friend leagues (`09_social.sql`) are separate and part of Unlimited.
+- **Streak reminders** (web push): players opt in after a daily ten or in Settings. `supabase/functions/send-reminders`
+  runs once a day from Supabase Cron, sends to players who played yesterday but not today (on Sundays it mentions their
+  league), and removes dead subscriptions. It makes and stores its own VAPID keys. Tested by `tools/test/test_reminders.ts`.
+
 ## Questions
 `public/questions.js` holds about 13,600 questions plus a two-year daily schedule. It is generated; don't edit it by hand.
 

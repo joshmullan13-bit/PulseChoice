@@ -283,6 +283,61 @@ const newUser = async () => { const id = crypto.randomUUID(); await db.query('in
   ok(+left.u === 0 && +left.s === 0 && +left.e === 0, 'deleting removes the account, subscription record and stats');
   await fails(as(null, 'select delete_my_account()'), /permission/, 'visitors cannot delete anything');
 
+  console.log('Weekly leagues and reminders (13_engage.sql)');
+  const today = (await db.query('select _tf_utc_day() d')).rows[0].d;
+  const wk = (await db.query('select _tf_week_start($1) w', [today])).rows[0].w;
+  const run = (uid, day, score) => db.query('insert into daily_runs(player_id, day, started_at, finished_at, slot, score) values ($1,$2,now(),now(),10,$3) on conflict do nothing', [uid, day, score]);
+  const mk = async (name) => { const id = await newUser(); await db.query('insert into players(id, name) values ($1,$2)', [id, name]); return id; };
+  // Last week: a Silver group of 12, with clear scores.
+  const lw = [];
+  for (let i = 0; i < 12; i++) lw.push(await mk(`Leaguer${String(i).padStart(2, '0')}`));
+  const g0 = (await db.query('insert into league_groups(week, division) values ($1, 1) returning id', [wk - 7])).rows[0].id;
+  for (let i = 0; i < 12; i++) {
+    await db.query('insert into league_players(player_id, division) values ($1, 1)', [lw[i]]);
+    await db.query('insert into league_group_members(group_id, player_id, week, joined_at) values ($1,$2,$3, now() + make_interval(secs => $4))', [g0, lw[i], wk - 7, i]);
+    await run(lw[i], wk - 7 + (i % 7), 10000 - i * 500);
+  }
+  let pl = await as(lw[0], 'select public_league()');
+  ok(pl.result && pl.result.division_from === 1 && pl.result.division_to === 2 && pl.result.rank === 1, 'the top of last week\'s group is promoted (and told once)');
+  ok(pl.division === 2 && pl.joined === false, 'no group this week until you play');
+  const divs = (await db.query('select player_id, division from league_players where player_id = any($1)', [lw])).rows;
+  const divOf = (u) => divs.find((d) => d.player_id === u).division;
+  ok([0, 1, 2, 3, 4].every((i) => divOf(lw[i]) === 2) && [5, 6].every((i) => divOf(lw[i]) === 1) && [7, 8, 9, 10, 11].every((i) => divOf(lw[i]) === 0),
+    'top 5 move up, the middle stays, bottom 5 move down');
+  ok((await as(lw[0], 'select public_league()')).result === null, 'the result is only shown once');
+  await run(lw[0], today, 4200);
+  pl = await as(lw[0], 'select public_league()');
+  ok(pl.joined && pl.members.length === 1 && pl.members[0].me && pl.members[0].points === 4200, 'playing this week puts you in a group, with your points');
+  await run(lw[1], today, 5100);
+  pl = await as(lw[1], 'select public_league()');
+  ok(pl.members.length === 2 && pl.members[0].name === 'Leaguer01' && pl.members[0].points === 5100, 'players in the same division share a group, ranked by points');
+  await run(lw[7], today, 9000);
+  ok((await as(lw[7], 'select public_league()')).members.length === 1, 'other divisions have their own groups');
+  // Groups hold 30 at most.
+  const many = [];
+  for (let i = 0; i < 30; i++) { const u = await mk(`Crowd${String(i).padStart(2, '0')}`); many.push(u); await run(u, today, 100 + i); await as(u, 'select public_league()'); }
+  const sizes = (await db.query('select count(*)::int n from league_group_members m join league_groups g on g.id = m.group_id where g.week = $1 and g.division = 0 group by g.id order by g.id', [wk])).rows.map((r) => r.n);
+  ok(sizes.length === 2 && sizes[0] === 30 && sizes[1] === 1, 'a full group (30) starts a new one');
+  ok((await as(await newUser(), 'select public_league()')).need_name === true, 'players without a leaderboard name are asked for one');
+  await fails(as(null, 'select public_league()'), /permission/, 'visitors cannot open the league');
+
+  // Reminders
+  await fails(as(lw[2], "select push_subscribe('http://bad', 'k', 'a')"), /not valid/, 'only https push endpoints are accepted');
+  await as(lw[2], "select push_subscribe('https://push.example/a', 'key-a', 'auth-a')");
+  await as(lw[0], "select push_subscribe('https://push.example/b', 'key-b', 'auth-b')");
+  await run(lw[2], today - 1, 3000); await run(lw[2], today - 2, 3000);
+  await run(lw[0], today - 1, 3000);
+  await fails(as(lw[2], 'select reminders_due()'), /permission/, 'players cannot read who gets reminders');
+  const due = (await db.query('select reminders_due() r')).rows[0].r;
+  ok(due.length === 1 && due[0].endpoint === 'https://push.example/a' && due[0].streak >= 2, 'reminders go to players who played yesterday but not today, with their streak');
+  await db.query("select reminders_sent(array['https://push.example/a'], '{}')");
+  ok((await db.query('select reminders_due() r')).rows[0].r.length === 0, 'nobody is reminded twice in a day');
+  await db.query("select reminders_sent('{}', array['https://push.example/a'])");
+  ok(+(await db.query("select count(*) from push_subscriptions where endpoint = 'https://push.example/a'")).rows[0].count === 0, 'dead subscriptions are removed');
+  await db.query("insert into push_config(public_key, private_key) values ('PUBKEY', 'PRIV') on conflict (id) do nothing");
+  ok((await as(null, 'select push_public_key()')) === 'PUBKEY', 'anyone can read the public reminder key');
+  await fails(as(lw[0], 'select private_key from push_config'), /permission/, 'nobody can read the private key');
+
   console.log(`\n${passed} checks passed`);
   await db.end();
 })().catch(async (e) => { console.error('\nFAILED:', e.message); await db.end(); process.exit(1); });
