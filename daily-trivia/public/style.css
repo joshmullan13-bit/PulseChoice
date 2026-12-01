@@ -171,7 +171,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .done { display: flex; flex-direction: column; gap: 14px; padding-bottom: 20px; overflow-y: auto; }
 .rank { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--accent); }
 .final-score { font-family: var(--display); font-weight: 800; font-size: clamp(56px, 18vw, 80px); line-height: .9; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
-.pts-label { color: var(--muted); font-weight: 600; margin-top: -8px; }
+.pts-label { color: var(--muted); font-weight: 600; margin-top: 4px; }
 .badge-best { align-self: flex-start; padding: 6px 12px; border-radius: 10px; background: var(--right); color: #08130e; font-weight: 800; font-size: 14px; animation: bump .5s .6s backwards; }
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .summary div { padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
@@ -1125,3 +1125,36 @@ body.cards-on .timer.danger { animation: tpulse .5s infinite alternate; }
   .wallet-btn.applepay::after { content: ' Pay'; color: #fff; font-weight: 700; font-size: 18px; }
   .wallet-btn.applepay::before { content: ''; color: #fff; font-size: 20px; }
 }
+
+/* ---------- The Unlimited offer, straight after the daily ten ----------
+   Styled like a broadcast lower-third: a dark panel with a fine gold edge, a slow light sweep, an on-air light. */
+.offer { position: relative; overflow: hidden; flex-shrink: 0; display: grid; gap: 12px; padding: 18px 18px 14px; border-radius: 18px; text-align: left;
+  background: linear-gradient(160deg, #1b1712 0%, #121318 55%, #0d0e12 100%);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px #00000080 inset, 0 18px 40px -18px color-mix(in srgb, var(--accent) 45%, transparent); }
+.offer::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--accent) 16%, transparent) 50%, transparent 65%);
+  transform: translateX(-100%); animation: offerSweep 4.5s 1s ease-in-out infinite; }
+@keyframes offerSweep { 0% { transform: translateX(-100%); } 40%, 100% { transform: translateX(100%); } }
+.offer.fresh { animation: offerIn .6s 1.6s cubic-bezier(.2, .9, .25, 1.1) both; }
+@keyframes offerIn { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.offer-top { display: flex; justify-content: space-between; align-items: center; }
+.offer-tag { font-size: 11px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+.offer-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #ff6b6b; }
+.offer-live i { width: 7px; height: 7px; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; animation: onAir 1.4s ease-in-out infinite; }
+@keyframes onAir { 50% { opacity: .35; } }
+.offer h3 { margin: 0; font-family: var(--display); font-size: 26px; line-height: 1.08; font-weight: 800; letter-spacing: -.3px; text-wrap: balance; }
+.offer h3 em { display: block; font-style: italic; color: var(--accent); }
+.offer-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.offer-modes span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 8px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: #ffffff0d; border: 1px solid #ffffff14; }
+.offer-modes .ico { width: 15px; height: 15px; color: var(--accent); }
+.offer-more { margin: 0; color: var(--muted); font-size: 13px; }
+.offer-buy { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
+.offer-price { display: grid; line-height: 1.05; }
+.offer-price b { font-family: var(--display); font-size: 30px; font-weight: 800; }
+.offer-price span { font-size: 12px; color: var(--muted); }
+.offer-btn { flex: 1; min-height: 52px; font-size: 17px; }
+.offer-fine { margin: 0; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.offer-fine .link-btn { font-size: 12px; padding: 0; color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .offer::before, .offer-live i, .offer.fresh { animation: none; } }

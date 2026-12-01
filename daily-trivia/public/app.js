@@ -1478,6 +1478,7 @@
           <div><b>+${r.xp}</b><span>XP earned</span></div>
         </div>
         <p class="compare">${compare} ${st.cur > 1 && daily ? `🔥 ${st.cur}-day streak.` : ''}</p>
+        ${daily && !isPremium() ? offerHTML(correct, r.ids.length, fresh) : ''}
         ${daily ? `<div class="rank-card" id="rank-card">${r.online ? '<span class="fine">Checking today\'s ranking…</span>'
           : `<span class="fine">${ONLINE ? 'This round was played offline, so it isn\'t on the leaderboard.' : 'Online rankings arrive when TenFold goes live on the web.'}</span>`}</div>` : ''}
         ${special || (daily && beatToday()) ? '<div class="special-card" id="special-card"></div>' : ''}
@@ -1488,7 +1489,7 @@
         ${daily && ONLINE ? '<div class="league-card" id="league-card" hidden></div>' : ''}
         ${daily ? boxHTML() : ''}
         ${daily ? installHTML() : ''}
-        ${daily ? keepPlaying : ''}
+        ${daily && isPremium() ? keepPlaying : ''}
         ${gamesRailHTML()}
         ${daily ? missionsHTML() : ''}
         <details class="review">
@@ -1504,7 +1505,12 @@
       </section>`;
     $('btn-share').addEventListener('click', () => shareResult(r));
     if ($('btn-challenge')) $('btn-challenge').addEventListener('click', () => shareResult(r, true));
-    $('btn-hub').addEventListener('click', () => go(special ? 'run' : 'hub', special ? state.run : undefined));
+    if ($('btn-hub')) $('btn-hub').addEventListener('click', () => go(special ? 'run' : 'hub', special ? state.run : undefined));
+    if ($('btn-offer')) {
+      track('offer_seen', { correct });
+      $('btn-offer').addEventListener('click', () => { track('offer_click', { correct }); openPaywall(); });
+      $('btn-offer-look').addEventListener('click', () => go('hub'));
+    }
     if ($('special-card')) renderSpecialCard(r, fresh);
     bindGamesRail();
     bindInstall();
@@ -1580,6 +1586,27 @@
     $('btn-today').addEventListener('click', () => go('run', state.run));
   }
   // True for Unlimited players; everyone else sees the paywall.
+  // Straight after the daily ten, when you most want to keep playing: what Unlimited gets you, in one card.
+  // The headline answers how your show just went.
+  function offerHTML(correct, n, fresh) {
+    const head = correct === n ? ['Ten out of ten.', "You're too good for one show a day."]
+      : correct >= 7 ? ['What a show.', "Don't let it end here."]
+      : correct >= 4 ? ['So close.', 'Want another shot right now?']
+      : ['Tough crowd today.', 'Get your practice in before tomorrow.'];
+    const modes = [['heart', 'Survival'], ['bolt', 'Quick Ten'], ['swords', 'Duels'], ['keyboard', 'Type It'], ['target', 'Pick a topic'],
+      isXmas() ? ['gift', 'Advent quiz'] : ['users', 'Leagues']];
+    return `<div class="offer${fresh ? ' fresh' : ''}">
+      <div class="offer-top"><span class="offer-tag">TenFold Unlimited</span><span class="offer-live"><i></i>Studio open</span></div>
+      <h3>${head[0]} <em>${head[1]}</em></h3>
+      <div class="offer-modes">${modes.map(([ic, t]) => `<span>${icon(ic)}${t}</span>`).join('')}</div>
+      <p class="offer-more">${fmt(Math.floor(IDX.n / 500) * 500)}+ questions, every mode, every day. No adverts.</p>
+      <div class="offer-buy">
+        <div class="offer-price"><b>${PRICE}</b><span>once · yours for good</span></div>
+        <button class="go offer-btn" id="btn-offer" type="button">Keep playing</button>
+      </div>
+      <p class="offer-fine">No subscription · 5-day money-back · <button class="link-btn" id="btn-offer-look" type="button">See every game</button></p>
+    </div>`;
+  }
   function needPremium(what) {
     if (isPremium()) return true;
     openPaywall(what);
