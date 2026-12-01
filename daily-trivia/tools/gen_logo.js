@@ -30,17 +30,14 @@ function card() {
   const title = text(serif, 'TenFold', -9, 12, 92, 226);
   const dotX = -9 + title.w / 2 + 13;
   const sub = text(sans, 'DAILY GAME SHOW', 0, 62, 25, 232, 0.12);
-  const pip = (sx, sy, rot) => {
-    const t = text(serif, '10', 0, 0, 40);
-    return `<g transform="translate(${sx} ${sy}) rotate(${rot})"><path d="${t.d}" fill="${GOLD_DK}"/>` +
-      `<path d="M0 10 L8 21 L0 32 L-8 21 Z" fill="${AMBER}"/></g>`;
-  };
+  // A small gold diamond in two corners, like a card's suit pips (no numbers).
+  const pip = (sx, sy, rot) => `<g transform="translate(${sx} ${sy}) rotate(${rot})"><path d="M0 -14 L10 0 L0 14 L-10 0 Z" fill="${AMBER}"/></g>`;
   return `<g filter="url(#shadow)">
     <rect x="${x0}" y="${y0}" width="${W}" height="${H}" rx="28" fill="url(#face)"/>
     <rect x="${x0 + 14}" y="${y0 + 14}" width="${W - 28}" height="${H - 28}" rx="17" fill="none" stroke="${GOLD}" stroke-width="4"/>
     <rect x="${x0 + 22}" y="${y0 + 22}" width="${W - 44}" height="${H - 44}" rx="12" fill="none" stroke="${GOLD}" stroke-opacity=".45" stroke-width="1.5"/>
   </g>
-  ${pip(x0 + 46, y0 + 66, 0)}${pip(-x0 - 46, -y0 - 66, 180)}
+  ${pip(x0 + 46, y0 + 50, 0)}${pip(-x0 - 46, -y0 - 50, 180)}
   <path d="${title.d}" fill="${INK}"/>
   <circle cx="${dotX}" cy="3" r="10" fill="${AMBER}"/>
   <rect x="-60" y="30" width="120" height="3" rx="1.5" fill="${GOLD}"/>
@@ -63,7 +60,7 @@ const cardOnly = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -240 360
 
 fs.writeFileSync(path.join(pub, 'icon.svg'), icon(true, 0.98));
 fs.writeFileSync(path.join(pub, 'logo-card.svg'), cardOnly);
-const maskable = icon(false, 0.74); // Android crops to a circle or squircle: keep the card inside the middle 80%.
+const maskable = icon(false, 0.8); // Android crops to a circle or squircle: keep the card inside the middle 80%.
 
 (async () => {
   const { chromium } = require('playwright');

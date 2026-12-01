@@ -3824,13 +3824,17 @@
     cineShown = true;
     const el = document.createElement('div');
     el.className = 'cine';
-    // The TenFold card is dealt in face down, flips over and lands with a glint, then the studio opens up.
-    el.innerHTML = `<div class="cine-glow"></div><div class="cine-card" role="img" aria-label="TenFold, the daily game show">
+    // Two beats: the TenFold title builds itself, then the TenFold card is dealt in face down and turned over,
+    // and the studio opens up.
+    el.innerHTML = `<div class="cine-glow"></div>
+      <div class="cine-words"><div class="cine-logo">${'TenFold'.split('').map((ch, i) => `<span style="animation-delay:${120 + i * 70}ms">${ch}</span>`).join('')}<span class="dot" style="animation-delay:700ms">.</span></div>
+      <div class="cine-line"></div><div class="cine-tag">The daily game show</div></div>
+      <div class="cine-card" role="img" aria-label="TenFold, the daily game show">
       <div class="flip"><img src="logo-card.svg" alt="" width="360" height="480" /><div class="back"></div></div><i class="glint"></i></div>`;
     document.body.appendChild(el);
     const close = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
     el.addEventListener('click', close);
-    setTimeout(close, 2500);
+    setTimeout(close, 4300);
   })();
   applySettings();
   renderPremium();
