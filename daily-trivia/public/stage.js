@@ -135,7 +135,7 @@ function start() {
   lamp.add(lampLight.target);
   lampLight.target.position.set(0, -1.75, 0.25);
   lamp.position.set(0, 2.5, -0.6);
-  lamp.visible = false;
+  let lampShown = true; // the fixture is hidden on the first frame; the light stays in the scene
   scene.add(lamp);
   const holoMat = new THREE.MeshBasicMaterial({ color: AMBER.clone(), transparent: true, opacity: 0.55 });
   const holo = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.012, 6, 64), holoMat);
@@ -911,7 +911,9 @@ function start() {
   const HOST_STAND_Z = -0.8, HOST_SIT_Z = 0.05;
   const hostFailed = {};
   function showSanta() {
-    const want = santaOn ? 'xmas' : 'normal';
+    // Whoever is meant to be hosting; until they've downloaded, whoever is already here keeps the seat warm.
+    const wantKind = santaOn ? 'xmas' : 'normal';
+    const want = hostModels[wantKind] ? wantKind : Object.keys(hostModels)[0] || wantKind;
     Object.entries(hostModels).forEach(([k, m]) => { m.visible = k === want; });
     santa = hostModels[want] || null;
     // Until the detailed host arrives the seat stays empty; the simple host only stands in if it can't load.
@@ -935,11 +937,26 @@ function start() {
         host.add(m);
         hostModels[kind] = m;
         showSanta();
+        warmUp();
       }, undefined, () => { hostLoading[kind] = false; hostFailed[kind] = true; showSanta(); });
     }).catch(() => { hostLoading[kind] = false; hostFailed[kind] = true; showSanta(); });
   }
+  // Prepare every material's shader up front (cards, board, lamp, both hosts), while you're still on the
+  // home screen, so nothing has to compile mid-game.
+  function warmUp() {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    idle(() => {
+      const hidden = [];
+      scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+      // compileAsync hands the work to the graphics driver in the background where it can, so this never blocks a frame.
+      try { if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}); else renderer.compile(scene, camera); } catch { /* compiled on first use instead */ }
+      hidden.forEach((o) => { o.visible = false; });
+    });
+  }
   const loadSanta = () => loadHost('xmas');
-  loadHost('normal');
+  // Load only the host the game asks for: the app sets the season as soon as the stage is ready, so in December
+  // Santa is the only download (the regular host isn't fetched first and thrown away).
+  setTimeout(() => { loadHost(santaOn ? 'xmas' : 'normal'); showSanta(); }, 0);
   showSanta();
 
   // Drop the expensive effects one at a time if frames are slow: bloom first, then shadows.
@@ -1012,14 +1029,25 @@ function start() {
     arm.shoulder.rotation.z = arm.sd * (p[1] + (extra ? extra[1] : 0));
     arm.elbow.rotation.x = p[2] + (extra ? extra[2] : 0);
   }
-  let last = performance.now(), running = true, frames = 0, slowSum = 0;
+  // Smoothness first: every half second, if frames are averaging under ~50 fps, take one step down.
+  // One-off hitches (loading, a tab switch) don't count. On big screens resolution goes before effects.
+  const bootAt = performance.now();
+  let last = bootAt, running = true, frames = 0, slowSum = 0, worst = 0;
+  function sharpness(step) { pixelRatio = Math.max(1, +(pixelRatio - step).toFixed(2)); renderer.setPixelRatio(pixelRatio); layout(); }
+  function degrade() {
+    const px = window.innerWidth * window.innerHeight * pixelRatio * pixelRatio;
+    if (fx.bloom && composer) { fx.bloom = false; return; }
+    if (px > 2.4e6 && pixelRatio > 1) { sharpness(0.25); return; }
+    if (lighten()) return;
+    if (pixelRatio > 1) sharpness(0.25);
+  }
   function frame(now) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
-    frames++; slowSum += now - last;
-    if (frames === 60) {
-      if (slowSum / 60 > 24 && !window.TF_KEEP_FX && !lighten() && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); layout(); }
-      frames = 0; slowSum = 0;
+    frames++; slowSum += now - last; worst = Math.max(worst, now - last);
+    if (frames === 30) {
+      if (now - bootAt > 3000 && worst < 250 && slowSum / 30 > 19.5 && !window.TF_KEEP_FX) degrade();
+      frames = 0; slowSum = 0; worst = 0;
     }
     last = now;
     const t = now / 1000;
@@ -1043,9 +1071,11 @@ function start() {
 
     holo.visible = !seated && body.visible; // the floating ring is for the simple host only
     animateStage(t, wallState.mode);
-    lamp.visible = seated;
-    // One shadow-casting light at a time: the lamp at the table, the overhead spot everywhere else.
-    if (fx.shadows && spot.castShadow === seated) spot.castShadow = !seated;
+    // The lamp's light never leaves the scene (adding or removing a light makes every material rebuild its
+    // shader, a visible hitch just as you sit down); only the fixture hides, and the light dims to nothing.
+    if (lampShown !== seated) { lampShown = seated; lamp.children.forEach((c) => { if (!c.isLight && c !== lampLight.target) c.visible = seated; }); }
+    // Both lights keep their shadows for the same reason, but only the one in use redraws its shadow each frame.
+    spot.shadow.autoUpdate = !seated; lampLight.shadow.autoUpdate = seated;
     lampLight.intensity += ((seated ? 9 * (1 - 0.35 * tension) : 0) - lampLight.intensity) * damp(0.05, dt);
     lamp.rotation.z = Math.sin(t * 0.7) * 0.012; // it sways, just a little
     holo.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25;
