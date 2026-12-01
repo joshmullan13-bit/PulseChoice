@@ -1230,7 +1230,7 @@ function start() {
     season(name) {
       const xmas = name === 'xmas';
       santaOn = xmas;
-      if (xmas) loadSanta();
+      loadHost(xmas ? 'xmas' : 'normal');
       showSanta();
       hat.visible = xmas && !santa;
       snowing = xmas;
