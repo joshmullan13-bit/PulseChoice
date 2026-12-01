@@ -726,7 +726,7 @@
   function renderView() {
     // A round played from the local question bank can't be drawn until the bank has downloaded.
     if (view === 'run' && run.status !== 'intro' && !run.online && !BANK && (!run.qs || run.ids.some((_, k) => !run.qs[k]))) {
-      screen.innerHTML = '<div class="splash" aria-label="Loading"><div class="splash-logo">TenFold<span>.</span></div><div class="splash-bar"><i></i></div></div>';
+      screen.innerHTML = '<div class="splash" aria-label="Loading"><img class="splash-card" src="logo-card.svg" alt="TenFold, the daily game show" width="150" height="200" /><div class="splash-bar"><i></i></div></div>';
       loadBank().then(render).catch(() => toast("Couldn't load the questions. Check your connection.", 3000));
       return;
     }
@@ -3824,12 +3824,13 @@
     cineShown = true;
     const el = document.createElement('div');
     el.className = 'cine';
-    el.innerHTML = `<div class="cine-glow"></div><div class="cine-logo">${'TenFold'.split('').map((ch, i) => `<span style="animation-delay:${120 + i * 70}ms">${ch}</span>`).join('')}<span class="dot" style="animation-delay:700ms">.</span></div>
-      <div class="cine-line"></div><div class="cine-tag">The daily game show</div>`;
+    // The TenFold card is dealt in face down, flips over and lands with a glint, then the studio opens up.
+    el.innerHTML = `<div class="cine-glow"></div><div class="cine-card" role="img" aria-label="TenFold, the daily game show">
+      <div class="flip"><img src="logo-card.svg" alt="" width="360" height="480" /><div class="back"></div></div><i class="glint"></i></div>`;
     document.body.appendChild(el);
     const close = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
     el.addEventListener('click', close);
-    setTimeout(close, 2300);
+    setTimeout(close, 2500);
   })();
   applySettings();
   renderPremium();

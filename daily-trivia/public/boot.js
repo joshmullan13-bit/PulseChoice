@@ -5,7 +5,7 @@
     var s = document.querySelector('.splash');
     if (!s || s.dataset.fix) return;
     s.dataset.fix = '1';
-    s.innerHTML = '<div class="splash-logo">TenFold<span>.</span></div>' +
+    s.innerHTML = '<img class="splash-card" src="logo-card.svg" alt="TenFold, the daily game show" width="150" height="200" />' +
       '<p class="fine" style="text-align:center;max-width:28ch">' + message + '</p>' +
       '<button class="go" id="boot-fix" type="button">Reload the game</button>';
     document.getElementById('boot-fix').onclick = function () {

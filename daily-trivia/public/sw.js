@@ -1,8 +1,8 @@
 // Offline support. Network first: when online, players always get the newest version of the game;
 // the saved copy is only used when there is no connection. Leaderboard calls are never cached.
-const CACHE = 'tenfold-v37';
+const CACHE = 'tenfold-v38';
 const FILES = ['./', 'index.html', 'style.css', 'boot.js', 'app.js', 'stage.js', 'config.js', 'daily.js', 'twists.js', 'host-lines.js', 'icons.js', 'backs.js', 'lists.js', 'words.js', 'modes.js', 'advent.js', 'questions.js', 'manifest.webmanifest',
-  'icon.svg', 'icon-192.png', 'icon-512.png'];
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'logo-card.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
